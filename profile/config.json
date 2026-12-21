@@ -1,7 +1,7 @@
 {
   "githubUsername": "Sudhakar-2005",
   "shortName": "Sudhakar",
-  "role": "Full stack developer who builds cinematic portfolio sites",
+  "role": "AI Engineering | Forward Deployed Engineering",
   "location": "City, Country",
   "about": [
     "Building XYRIS-I: AI-powered fake news detection system",
@@ -55,12 +55,46 @@
       "description": "Android AI application using Machine learning and API to detect fake news",
       "language": "Kotlin",
       "tags": ["Android", "AI", "Machine Learning"]
+    },
+    {
+      "name": "Invoice Intelligence",
+      "link": "https://github.com/Sudhakar-2005/invoice-intelligence",
+      "description": "AI-powered Accounts Payable system — invoice PDF processing against POs with frontend dashboard, SSE streaming",
+      "language": "Python",
+      "tags": []
+    },
+    {
+      "name": "Campus Voice",
+      "link": "https://github.com/Sudhakar-2005/Campus_Voice",
+      "description": "",
+      "language": "Python",
+      "tags": []
+    },
+    {
+      "name": "AI-Powered Deletion Audit Agent",
+      "link": "https://github.com/Sudhakar-2005/AI-Powered-Deletion-Audit-Agent",
+      "description": "An AI-powered, privacy-preserving deletion audit agent that evaluates customer deletion requests across multiple systems using identity verification, policy checks, evidence provenance, and deterministic decision logic. Generates auditable reports while detecting incomplete workflows and data recreation risks without executing destructive actions.",
+      "language": "Python",
+      "tags": []
+    },
+    {
+      "name": "BODHAN Lesson Agent",
+      "link": "https://github.com/Sudhakar-2005/BODHAN_LESSON_AGENT",
+      "description": "",
+      "language": "Python",
+      "tags": []
+    },
+    {
+      "name": "SHARROWS SIMA",
+      "link": "https://github.com/Sudhakar-2005/SHARROWS_SIMA",
+      "description": "An AI powered self improving Marketing agent for my stock market handling",
+      "language": "TypeScript",
+      "tags": []
     }
   ],
   "links": {
     "instagram": "https://instagram.com/sudhakar",
     "github": "https://github.com/Sudhakar-2005",
-    "linkedin": "https://linkedin.com/in/sudhakar",
-    "email": "sudhakar@example.com"
+    "linkedin": "https://linkedin.com/in/sudhakar"
   }
 }
