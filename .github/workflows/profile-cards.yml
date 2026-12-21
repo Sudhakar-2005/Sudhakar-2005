@@ -1,0 +1,75 @@
+﻿name: Generate Profile Cards
+
+on:
+  # Runs on workflow_dispatch (manual trigger)
+  workflow_dispatch:
+
+  # Runs on push to the repo when profile/ files change
+  push:
+    paths:
+      - 'profile/**'
+    branches:
+      - main
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # needed to commit changes back
+
+    steps:
+      - name: â­ Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: ðŸ“¦ Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: ðŸ“¥ Install dependencies
+        run: |
+          npm ci
+
+      - name: ðŸ” Fetch GitHub data
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node profile/fetch.mjs
+
+      - name: ðŸŽ¨ Render SVG cards and README
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node profile/render.cjs
+
+      - name: ðŸ“ Check if cards changed
+        id: changed
+        run: |
+          # Check if any card SVG or README changed
+          if git diff --stat | grep -q 'profile/cards/'; then
+            echo "changed=true" >> $GITHUB_OUTPUT
+          else
+            echo "changed=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: ðŸš€ Commit and push changes if any
+        if: steps.changed.outputs.changed == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]-users@users.noreply.github.com"
+
+          # Add updated files
+          git add profile/cards/*.svg profile/README.md
+
+          # Check if there are actually changes to commit
+          if ! git diff --cached --quiet; then
+            git commit -m "ðŸ“Š Update profile cards and README [skip ci]"
+            git push origin main
+          else
+            echo "No changes to commit"
+          fi
