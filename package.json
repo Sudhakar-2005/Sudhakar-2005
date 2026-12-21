@@ -1,0 +1,21 @@
+{
+  "name": "github-profile-publish",
+  "version": "1.0.0",
+  "description": "<div align=\"center\">   <img src=\"https://readme-typing-svg.herokuapp.com/?font=Righteous&size=35&center=true&vCenter=true&width=400&height=70&duration=4000&lines=Hi+There!+%F0%9F%91%8B;Welcome+to+my+Profile!\" /> </div>",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Sudhakar-2005/Sudhakar-2005.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/Sudhakar-2005/Sudhakar-2005/issues"
+  },
+  "homepage": "https://github.com/Sudhakar-2005/Sudhakar-2005#readme"
+}

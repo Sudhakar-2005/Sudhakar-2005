@@ -1,0 +1,1 @@
+* text=auto eol=lf\n*.{yml,yaml,cjs} text eol=lf\n
