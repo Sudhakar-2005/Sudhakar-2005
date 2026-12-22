@@ -1,53 +1,45 @@
-﻿/**
- * Render.cjs - Draws every card twice (light and dark) into profile/cards/
+/**
+ * Render.cjs - Neural Dimension profile renderer.
+ * Draws every card twice (light and dark) into profile/cards/
  * and writes README.md with color-scheme switching.
- * Uses: simple-icons (logo URLs).
- *
- * Reads: profile/config.json and profile/data/github.json
- * Writes: profile/cards/*.svg and README.md
+ * Static, self-contained SVGs only (GitHub-compatible).
  */
 
 const fs = require('node:fs');
 const path = require('node:path');
 const { writeFile } = require('node:fs/promises');
-const { createHash } = require('node:crypto');
 
-// Resolve paths relative to the repository root
 const REPO_DIR = process.cwd();
 const PROFILE_DIR = path.join(REPO_DIR, 'profile');
 const CARDS_DIR = path.join(PROFILE_DIR, 'cards');
 const README_PATH = path.join(REPO_DIR, 'README.md');
 
-// Ensure cards directory exists
 if (!fs.existsSync(CARDS_DIR)) {
   fs.mkdirSync(CARDS_DIR, { recursive: true });
 }
 
-// Color palette (light / dark) - used by all card functions
-// Neural design system: deep-navy surfaces, electric cyan primary
-// accent, violet secondary accent. Light and dark palettes are kept
-// fully disjoint so writeCard's one-to-one color derivation stays exact.
+// Neural Dimension palette: deep midnight / space, cyan + violet accents,
+// blue/silver support. Light and dark are fully disjoint for one-to-one
+// writeCard() color swapping.
 const COLORS = {
   light: {
-    card: '#EEF2FF',
-    border: '#C4B5FD',
-    text: '#101828',
-    secondary: '#64748B',
-    squares: ['#E0E7FF', '#C7D2FE', '#A5B4FC', '#818CF8', '#6366F1'],
-    darkSquares: ['#0B1E33', '#16405F', '#155E75', '#22D3EE', '#8B5CF6'],
+    card: '#EEF3FD',
+    border: '#A9BCE4',
+    text: '#0F172A',
+    secondary: '#5B6B86',
+    squares: ['#E6EEFF', '#A9C8F0', '#4FB6E8', '#0E7490', '#6D28D9'],
+    darkSquares: ['#111B2E', '#183B63', '#155E75', '#22D3EE', '#8B5CF6'],
   },
   dark: {
-    card: '#070B14',
-    border: '#263449',
-    text: '#E6EDF7',
-    secondary: '#94A3B8',
-    squares: ['#0B1E33', '#16405F', '#155E75', '#22D3EE', '#8B5CF6'],
-    darkSquares: ['#E0E7FF', '#C7D2FE', '#A5B4FC', '#818CF8', '#6366F1'],
+    card: '#0A0F1C',
+    border: '#22304A',
+    text: '#E8EEF8',
+    secondary: '#9AAAC2',
+    squares: ['#111B2E', '#183B63', '#155E75', '#22D3EE', '#8B5CF6'],
+    darkSquares: ['#E6EEFF', '#BFD8FF', '#7DD3FC', '#22D3EE', '#8B5CF6'],
   },
 };
 
-// Shared skill grouping (Skill Network card + README) and portfolio URL.
-// Only technologies present in config.stack are ever rendered.
 const SKILL_GROUPS = [
   ['Languages', ['Python', 'JavaScript', 'TypeScript']],
   ['Frontend', ['HTML', 'CSS', 'React', 'Next.js', 'Tailwind CSS']],
@@ -56,20 +48,14 @@ const SKILL_GROUPS = [
 ];
 const PORTFOLIO_URL = 'https://sudhakar-portfolio-251705.netlify.app/';
 
-// Escape a value for safe insertion as XML text content
 function escapeXmlText(value) {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-// Escape a value for safe insertion inside a double-quoted XML attribute
 function escapeXmlAttribute(value) {
   return escapeXmlText(value).replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
 
-// Return the trimmed URL only if it parses and uses an allowed protocol
-// (https/http for web links, mailto for email); null otherwise. This
-// rejects javascript:, data:, vbscript:, protocol-relative and
-// control-character-smuggled URLs.
 const SAFE_URL_PROTOCOLS = new Set(['https:', 'http:', 'mailto:']);
 function safeHttpUrl(value) {
   if (typeof value !== 'string') return null;
@@ -83,264 +69,318 @@ function safeHttpUrl(value) {
   }
 }
 
-/**
- * writeCard(svgContent, cardName, col) - Writes an SVG card to both light and dark files.
- * Individual one-to-one color mappings — never pipe-separated.
- */
 async function writeCard(svgContent, cardName, col) {
-  // Write light version
   const lightPath = path.join(CARDS_DIR, `${cardName}.svg`);
   await writeFile(lightPath, svgContent);
   console.log(`Wrote light card: ${lightPath}`);
 
-  // Create dark version by swapping colors from light to dark palette
-  // Individual one-to-one color mappings — never pipe-separated
   let darkSvg = svgContent;
   darkSvg = darkSvg.replace(new RegExp(COLORS.light.card.replace('#', '\\#'), 'g'), COLORS.dark.card);
   darkSvg = darkSvg.replace(new RegExp(COLORS.light.border.replace('#', '\\#'), 'g'), COLORS.dark.border);
   darkSvg = darkSvg.replace(new RegExp(COLORS.light.text.replace('#', '\\#'), 'g'), COLORS.dark.text);
   darkSvg = darkSvg.replace(new RegExp(COLORS.light.secondary.replace('#', '\\#'), 'g'), COLORS.dark.secondary);
-  // Individual square color mappings (one-to-one, no pipes)
   for (let i = 0; i < COLORS.light.squares.length; i++) {
-    const lightSquare = COLORS.light.squares[i];
-    const darkSquare = COLORS.dark.squares[i];
-    darkSvg = darkSvg.replace(new RegExp(lightSquare.replace('#', '\\#'), 'g'), darkSquare);
+    darkSvg = darkSvg.replace(new RegExp(COLORS.light.squares[i].replace('#', '\\#'), 'g'), COLORS.dark.squares[i]);
   }
 
   const darkPath = path.join(CARDS_DIR, `${cardName}-dark.svg`);
   await writeFile(darkPath, darkSvg);
   console.log(`Wrote dark card: ${darkPath}`);
 }
+
 async function loadData() {
   const configPath = path.join(PROFILE_DIR, 'config.json');
-  const configContent = await fs.promises.readFile(configPath, 'utf8');
-  const config = JSON.parse(configContent.trim());
-
+  const config = JSON.parse((await fs.promises.readFile(configPath, 'utf8')).trim());
   const dataPath = path.join(PROFILE_DIR, 'data', 'github.json');
   let data;
   let hasApiData = false;
-  let apiFailureReason = null;
-
-  // Try to read github.json — if present, parse it; if missing, that's OK
   try {
-    const dataContent = await fs.promises.readFile(dataPath, 'utf8');
-    data = JSON.parse(dataContent.trim());
-
-    // Determine if this is API-fetched data or verified config data
-    // RULE: Never infer API verification from sample:false or totalContributions >= 0
-    // RULE: Represent unavailable values explicitly
-    if (data.dataSource === 'api-fetch') {
-      // This was fetched from the GitHub API — treat as real API data
-      hasApiData = true;
-    } else if (data.dataSource === 'config-verified') {
-      // This is operator-verified config data — keep as verified
-      hasApiData = false;
-    } else {
-      // Unknown or missing dataSource — treat as unverified, fall back to config
-      hasApiData = false;
-      data = { sample: false, dataSource: 'config-verified' }; // reset to config-verified base
-    }
-
-    // Store any API failure reason for reference
-    apiFailureReason = data.apiFailureReason || null;
-  } catch (e) {
-    // profile/data/ or github.json missing — that's OK, fall back to config
-    data = { sample: false, dataSource: 'config-verified', totalContributions: 0 };
-    hasApiData = false;
-    apiFailureReason = 'github.json missing — using operator config';
+    data = JSON.parse((await fs.promises.readFile(dataPath, 'utf8')).trim());
+    hasApiData = data && data.dataSource === 'api-fetch';
+  } catch {
+    data = { sample: false, dataSource: 'unavailable' };
   }
 
-  // RULE: Never overwrite previously verified data with incomplete data
-  // If we have previously verified (api-fetched) data, preserve it unless API just failed
-  // If no API data and no config data, use neutral unavailable state
+  const GITHUB_USERNAME = config.githubUsername || 'Sudhakar-2005';
+  const safe = (val, fallback) => (val === null || val === undefined || val === '') ? fallback : val;
+  const calcLongestStreak = (startDateStr, endDateStr) => {
+    if (!startDateStr || !endDateStr || startDateStr === 'Unavailable' || endDateStr === 'Unavailable') return -1;
+    try {
+      const start = new Date(startDateStr + 'T00:00:00Z');
+      const end = new Date(endDateStr + 'T00:00:00Z');
+      const days = Math.floor((end - start) / (1000 * 60 * 60 * 24)) + 1;
+      return days >= 0 ? days : -1;
+    } catch { return -1; }
+  };
+  const longestStreak = hasApiData ? safe(data.longestStreak, calcLongestStreak(data.startDate, data.headDate)) : -1;
 
-  // Helper: safely get a field, returning neutral unavailable state when missing
-  const safe = (value, fallback) => (value !== undefined && value !== null) ? value : fallback;
-
-  // === VERIFIED OPERATOR INFORMATION from config.json (always trusted) ===
-  // This is the base data that never changes unless the operator edits config.json
   const VERIFIED = {
-    // Verified operator information from config.json — never fabricated
-    username: config.githubUsername || 'Sudhakar-2005',
-    role: config.role || 'AI Engineering | Forward Deployed Engineering',
-    location: config.location || 'City, Country',
-
-    // About from config (operator-confirmed)
-    about: config.about || [],
-
-    // Stack from config (operator-confirmed)
-    stack: config.stack || [],
-
-    // Projects from verified config (operator-confirmed)
-    projects: config.projects || [],
-
-    // Links from verified config — no placeholder email
-    links: config.links || {
-      github: `https://github.com/${config.githubUsername || 'Sudhakar-2005'}`,
-      instagram: config.links?.instagram || 'https://instagram.com',
-      linkedin: config.links?.linkedin || 'https://linkedin.com/in/sudhakar'
-    },
-
-    // === API CONTRIBUTION DATA (only from successful GraphQL fetch) ===
-    // These are filled in only when real API data is available
-    totalContributions: hasApiData ? (data.totalContributions !== undefined ? Number(data.totalContributions) : -1) : -1,
-    // -1 explicitly means "unavailable via API"; 0 is a valid genuine value
-    totalCommitContributions: hasApiData ? (data.totalCommitContributions !== undefined ? Number(data.totalCommitContributions) : -1) : -1,
-    totalPullRequestContributions: hasApiData ? (data.totalPullRequestContributions !== undefined ? Number(data.totalPullRequestContributions) : -1) : -1,
-    totalIssueContributions: hasApiData ? (data.totalIssueContributions !== undefined ? Number(data.totalIssueContributions) : -1) : -1,
-    starCount: hasApiData ? (data.starCount !== undefined ? Number(data.starCount) : -1) : -1,
-    repoCount: hasApiData ? (data.repoCount !== undefined ? Number(data.repoCount) : -1) : -1,
-
-    // Commit data — only from API, never fabricated
-    // When hasApiData is false, these are explicitly "unavailable" (-1)
-    headHash: hasApiData ? (data.headHash || '') : '',
-    headMessage: hasApiData ? (data.headMessage || 'Unavailable') : 'Unavailable',
-    headDate: hasApiData ? (data.headDate || 'Unavailable') : 'Unavailable',
-    commitMessages: hasApiData ? (data.commitMessages || []) : [],
-    commitDates: hasApiData ? (data.commitDates || []) : [],
-    commitHashes: hasApiData ? (data.commitHashes || []) : [],
-
-    // Languages — from config only (not typically from basic GraphQL)
-    languages: data.languages || config.languages || [],
-
-    // Streak data — only from API when available; -1 = unavailable
-    currentStreak: hasApiData ? (data.currentStreak !== undefined ? Number(data.currentStreak) : -1) : -1,
-    longestStreak: hasApiData ? (data.longestStreak !== undefined ? Number(data.longestStreak) : -1) : -1,
-    startDate: hasApiData ? (data.startDate || config.startDate || 'Unavailable') : 'Unavailable',
-    yearData: hasApiData ? (data.yearData || []) : [],
+    githubUsername: safe(data.githubUsername, GITHUB_USERNAME),
+    yearData: Array.isArray(data.yearData) ? data.yearData : [],
+    headDate: safe(data.headDate, 'Unavailable'),
+    headHash: safe(data.headHash, ''),
+    headMessage: safe(data.headMessage, 'Unavailable'),
+    commitMessages: Array.isArray(data.commitMessages) ? data.commitMessages : [],
+    commitHashes: Array.isArray(data.commitHashes) ? data.commitHashes : [],
+    commitDates: Array.isArray(data.commitDates) ? data.commitDates : [],
+    totalCommits: safe(data.totalCommits, -1),
+    totalContributions: safe(data.totalContributions, -1),
+    totalCommitContributions: safe(data.totalCommitContributions, -1),
+    totalPullRequestContributions: safe(data.totalPullRequestContributions, -1),
+    totalIssueContributions: safe(data.totalIssueContributions, -1),
+    startDate: safe(data.startDate, 'Unavailable'),
+    starCount: safe(data.starCount, -1),
+    repoCount: safe(data.repoCount, -1),
+    currentStreak: safe(data.currentStreak, -1),
+    longestStreak,
+    languages: Array.isArray(data.languages) ? data.languages : [],
+    projects: Array.isArray(config.projects) ? config.projects : [],
+    links: config.links || {},
+    stack: Array.isArray(config.stack) ? config.stack : [],
+    location: isPlaceholderLocation(config.location) ? '' : config.location,
+    about: Array.isArray(config.about) ? config.about : [],
   };
 
-  // === DERIVE SIMPLE VARIABLES from merged data source ===
-  // These provide backward-compatible simple access for card functions
-  const USERNAME = VERIFIED.username;
-  const SHORT_NAME = config.shortName || 'Sudhakar';
-  const ROLE = VERIFIED.role;
-  const LOCATION = VERIFIED.location;
-  const ABOUT = config.about || [];
-  const STACK = config.stack || [];
-  const PROJECTS = VERIFIED.projects;
-  const LINKS = VERIFIED.links;
-
-  // === FLAG: do we have verified API contribution data? ===
-  // hasVerifiedData is true ONLY when API data was successfully fetched
-  // It is NOT true just because sample===false or totalContributions>=0
-  const hasVerifiedApiData = hasApiData;
-
   return {
-    config,
-    USERNAME,
-    SHORT_NAME,
-    ROLE,
-    LOCATION,
-    ABOUT,
-    STACK,
-    PROJECTS,
-    LINKS,
+    USERNAME: GITHUB_USERNAME,
+    SHORT_NAME: config.shortName || 'Sudhakar',
+    ROLE: config.role || '', // preserved in config; not rendered as title
+    LOCATION: isPlaceholderLocation(config.location) ? '' : config.location,
+    ABOUT: Array.isArray(config.about) ? config.about : [],
+    STACK: Array.isArray(config.stack) ? config.stack : [],
+    PROJECTS: Array.isArray(config.projects) ? config.projects : [],
+    LINKS: config.links || {},
     VERIFIED,
-    hasVerifiedData: hasVerifiedApiData,  // true only when API fetch succeeded
+    hasVerifiedData: hasApiData,
     hasApiData,
-    apiFailureReason,
-    safe
+    apiFailureReason: data.apiFailureReason || null,
+    safe,
   };
 }
 
-// ============================================================
-// CARD 1: Header (1280x420)
-// ============================================================
+function defs(col, idPrefix) {
+  return `<defs>
+    <linearGradient id="${idPrefix}accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="${col.squares[3]}"/><stop offset="100%" stop-color="${col.squares[4]}"/>
+    </linearGradient>
+    <linearGradient id="${idPrefix}panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${col.squares[1]}" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="${col.squares[0]}" stop-opacity="0.08"/>
+    </linearGradient>
+    <linearGradient id="${idPrefix}glow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="${col.squares[3]}" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="${col.squares[4]}" stop-opacity="0.08"/>
+    </linearGradient>
+  </defs>`;
+}
+
+function bgGrid(width, height, col, ox=0, oy=0) {
+  let s = '';
+  const step = 40;
+  for (let x = ox % step; x < width; x += step) s += `<line x1="${x}" y1="0" x2="${x}" y2="${height}" stroke="${col.border}" stroke-width="0.6" opacity="0.35"/>`;
+  for (let y = oy % step; y < height; y += step) s += `<line x1="0" y1="${y}" x2="${width}" y2="${y}" stroke="${col.border}" stroke-width="0.6" opacity="0.35"/>`;
+  // perspective floor lines
+  const cx = width * 0.72;
+  const hy = height * 0.55;
+  for (let i = -6; i <= 6; i++) s += `<line x1="${cx + i*140}" y1="${height}" x2="${cx + i*35}" y2="${hy}" stroke="${col.squares[3]}" stroke-width="0.5" opacity="0.10"/>`;
+  for (let j = 0; j < 6; j++) {
+    const yy = hy + j * ((height-hy)/5);
+    const spread = 120 + j*90;
+    s += `<line x1="${cx-spread}" y1="${yy}" x2="${cx+spread}" y2="${yy}" stroke="${col.squares[3]}" stroke-width="0.5" opacity="${0.06 + j*0.015}"/>`;
+  }
+  return s;
+}
+
+const FONT = "'Segoe UI', Helvetica, Arial, sans-serif";
+const MONO = 'Menlo, monospace';
+
+function isPlaceholderLocation(value) {
+  const v = String(value || '').trim();
+  return !v || /^city,\s*country$/i.test(v);
+}
+
+// Raised panel: front face + extruded top and right faces (pseudo-3D).
+function raisedPanel(x, y, w, h, col, prefix, opts = {}) {
+  const d = opts.depth ?? 10;
+  const rx = opts.rx ?? 6;
+  let s = '';
+  s += `<rect x="${x + d + 4}" y="${y + 6}" width="${w}" height="${h}" rx="${rx}" fill="${col.squares[0]}" opacity="0.38"/>`;
+  s += `<polygon points="${x},${y} ${x + d},${y - d} ${x + w + d},${y - d} ${x + w},${y}" fill="${col.squares[1]}" opacity="0.9"/>`;
+  s += `<polygon points="${x + w},${y} ${x + w + d},${y - d} ${x + w + d},${y + h - d} ${x + w},${y + h}" fill="${col.squares[2]}" opacity="0.65"/>`;
+  s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="url(#${prefix}panel)" stroke="${col.border}" stroke-width="1"/>`;
+  s += `<line x1="${x + rx}" y1="${y + 1}" x2="${x + w - rx}" y2="${y + 1}" stroke="${col.squares[3]}" stroke-width="1" opacity="0.6"/>`;
+  return s;
+}
+
+// Isometric node marker with an extruded base.
+function isoNode(cx, cy, r, col, accent) {
+  return `<polygon points="${cx},${cy - r - 5} ${cx + r},${cy - 5} ${cx},${cy + r - 5} ${cx - r},${cy - 5}" fill="${accent}" opacity="0.95"/>` +
+         `<polygon points="${cx - r},${cy - 5} ${cx},${cy + r - 5} ${cx},${cy + r} ${cx - r},${cy}" fill="${col.squares[2]}" opacity="0.55"/>` +
+         `<polygon points="${cx + r},${cy - 5} ${cx},${cy + r - 5} ${cx},${cy + r} ${cx + r},${cy}" fill="${col.squares[1]}" opacity="0.65"/>`;
+}
+
+// Dashboard chrome shared by every card: corner brackets, section index and
+// a status header. Keeps all nine panels visually part of one system.
+function cornerMarks(width, height, col) {
+  const b = 12, o = 5;
+  const mark = (d) => `<path d="${d}" fill="none" stroke="${col.squares[3]}" stroke-width="1.2" opacity="0.55"/>`;
+  return mark(`M${o} ${o + b} V${o} H${o + b}`) +
+    mark(`M${width - o - b} ${o} H${width - o} V${o + b}`) +
+    mark(`M${width - o} ${height - o - b} V${height - o} H${width - o - b}`) +
+    mark(`M${o + b} ${height - o} H${o} V${height - o - b}`);
+}
+
+function cardShell(width, height, col, prefix, index, title, opts = {}) {
+  const aria = opts.ariaLabel || `${title} card`;
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" role="img" aria-label="${escapeXmlAttribute(aria)}" style="background: ${col.card}; border: 1px solid ${col.border};">`;
+  s += defs(col, prefix);
+  s += `<rect width="${width}" height="${height}" fill="${col.card}"/>`;
+  s += bgGrid(width, height, col, 10, 10);
+  if (opts.corners !== false) s += cornerMarks(width, height, col);
+  if (opts.header !== false) {
+    s += `<text x="20" y="26" font-family="${MONO}" font-size="9.5" letter-spacing="2.5" fill="${col.squares[3]}">${index} / ${escapeXmlText(title.toUpperCase())}</text>`;
+    s += `<circle cx="${width - 24}" cy="22" r="3" fill="${col.squares[3]}" opacity="0.9"/>`;
+    s += `<circle cx="${width - 33}" cy="22" r="3" fill="${col.squares[4]}" opacity="0.55"/>`;
+    s += `<line x1="20" y1="36" x2="${width - 20}" y2="36" stroke="${col.border}" stroke-width="1"/>`;
+  }
+  return s;
+}
+
+// CARD 1: Hero Dimension
 async function renderHeaderCard(col, SHORT_NAME, ROLE, LOCATION) {
   const width = 1280;
   const height = 420;
+  const p = 'h';
+  const showLocation = !!LOCATION && LOCATION !== 'Unknown';
+  let svg = cardShell(width, height, col, p, '01', 'Hero Dimension', { ariaLabel: `Header card for ${SHORT_NAME}` });
 
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" role="img" aria-label="Header card for ${escapeXmlAttribute(SHORT_NAME)}" style="background: ${col.card}; border: 1px solid ${col.border};">`;
-  svg += `<defs><linearGradient id="neuralGrad" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${col.squares[3]}"/><stop offset="1" stop-color="${col.squares[4]}"/></linearGradient></defs>`;
+  const cx = 960;
+  const cy = 196;
 
-  // Deterministic constellation (seeded PRNG — identical on every render)
-  let seed = 42;
-  const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-  const nodes = [];
-  for (let i = 0; i < 26; i++) {
-    nodes.push({ x: Math.round(660 + rand() * 580), y: Math.round(28 + rand() * 364), r: 2 + rand() * 3 });
+  // Ambient light behind the core (vertical falloff, not a flat disc)
+  svg += `<ellipse cx="${cx}" cy="180" rx="150" ry="120" fill="${col.squares[4]}" opacity="0.05"/>`;
+  svg += `<ellipse cx="${cx}" cy="250" rx="90" ry="70" fill="${col.squares[3]}" opacity="0.06"/>`;
+  // Vertical holographic axis through the core
+  svg += `<line x1="${cx}" y1="96" x2="${cx}" y2="300" stroke="${col.squares[3]}" stroke-width="1" stroke-dasharray="2 7" opacity="0.25"/>`;
+
+  const halfArc = (rx, ry, yy, which, color, opacity, sw, dash = '') => {
+    const d = which === 'back'
+      ? `M ${cx - rx} ${yy} A ${rx} ${ry} 0 0 1 ${cx + rx} ${yy}`
+      : `M ${cx + rx} ${yy} A ${rx} ${ry} 0 0 1 ${cx - rx} ${yy}`;
+    return `<path d="${d}" fill="none" stroke="${color}" stroke-width="${sw}" opacity="${opacity}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
+  };
+  const ringNodes = (rx, ry, yy, n, phase) => {
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = phase + (Math.PI * 2 * i) / n;
+      pts.push({ x: cx + Math.cos(a) * rx, y: yy + Math.sin(a) * ry, front: Math.sin(a) >= 0 });
+    }
+    return pts;
+  };
+  const stalk = (n, lift, r, accent) => {
+    const ty = (n.y - lift).toFixed(1);
+    return `<line x1="${n.x.toFixed(1)}" y1="${n.y.toFixed(1)}" x2="${n.x.toFixed(1)}" y2="${ty}" stroke="${accent}" stroke-width="1" opacity="0.45"/>` +
+      `<ellipse cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" rx="${(r * 1.7).toFixed(1)}" ry="${(r * 0.55).toFixed(1)}" fill="${col.squares[0]}" opacity="0.85"/>` +
+      `<circle cx="${n.x.toFixed(1)}" cy="${ty}" r="${r}" fill="${col.card}" stroke="${accent}" stroke-width="1.2"/>` +
+      `<circle cx="${n.x.toFixed(1)}" cy="${ty}" r="${Math.max(1, r / 2.4).toFixed(1)}" fill="${accent}"/>`;
+  };
+  const nodesOf = (pts, lift, r, alt) => pts.map((n, i) => stalk(n, lift, r, i % 2 ? col.squares[4] : alt)).join('');
+
+  // Perspective pathways from the identity panel toward the core
+  svg += `<path d="M 588 168 C 672 168, 706 190, 800 200" fill="none" stroke="url(#${p}accent)" stroke-width="1.4" stroke-dasharray="5 5" opacity="0.75"/>`;
+  svg += `<path d="M 588 214 C 676 226, 700 262, 762 288" fill="none" stroke="${col.squares[3]}" stroke-width="1" stroke-dasharray="3 5" opacity="0.5"/>`;
+  svg += `<circle cx="800" cy="200" r="3" fill="${col.squares[3]}"/>`;
+  svg += `<circle cx="762" cy="288" r="3" fill="${col.squares[4]}"/>`;
+
+  // FARTHEST RING: full orbit sits behind the platform and core
+  const backY = 170;
+  svg += halfArc(190, 68, backY, 'back', col.border, 0.9, 1, '2 7');
+  svg += halfArc(190, 68, backY, 'front', col.border, 0.45, 1, '2 7');
+  svg += nodesOf(ringNodes(190, 68, backY, 8, Math.PI / 8), 18, 2.6, col.squares[3]);
+
+  // Isometric platform (two stacked slabs)
+  const slab = (px, py, pw, pd, ph, topOp) => {
+    let o = '';
+    o += `<ellipse cx="${px}" cy="${py + pd + ph + 2}" rx="${pw * 0.82}" ry="9" fill="${col.squares[0]}" opacity="0.5"/>`;
+    o += `<polygon points="${px - pw},${py} ${px},${py + pd} ${px},${py + pd + ph} ${px - pw},${py + ph}" fill="${col.squares[1]}" opacity="0.85"/>`;
+    o += `<polygon points="${px + pw},${py} ${px},${py + pd} ${px},${py + pd + ph} ${px + pw},${py + ph}" fill="${col.squares[2]}" opacity="0.7"/>`;
+    o += `<polyline points="${px - pw},${py + ph} ${px},${py + pd + ph} ${px + pw},${py + ph}" fill="none" stroke="${col.squares[3]}" stroke-width="1" opacity="0.35"/>`;
+    o += `<polygon points="${px},${py - pd} ${px + pw},${py} ${px},${py + pd} ${px - pw},${py}" fill="${col.squares[0]}" opacity="${topOp}" stroke="${col.border}" stroke-width="1"/>`;
+    for (let i = 1; i < 4; i++) {
+      const t = i / 4;
+      o += `<line x1="${(px + pw * t).toFixed(1)}" y1="${(py - pd + pd * t).toFixed(1)}" x2="${(px - pw + pw * t).toFixed(1)}" y2="${(py + pd * t).toFixed(1)}" stroke="${col.squares[3]}" stroke-width="0.5" opacity="0.2"/>`;
+      o += `<line x1="${(px - pw * t).toFixed(1)}" y1="${(py - pd + pd * t).toFixed(1)}" x2="${(px + pw - pw * t).toFixed(1)}" y2="${(py + pd * t).toFixed(1)}" stroke="${col.squares[3]}" stroke-width="0.5" opacity="0.2"/>`;
+    }
+    o += `<polyline points="${px - pw},${py} ${px},${py - pd} ${px + pw},${py}" fill="none" stroke="${col.squares[3]}" stroke-width="1.2" opacity="0.7"/>`;
+    return o;
+  };
+  svg += slab(960, 320, 215, 66, 20, 0.95);
+  svg += slab(960, 300, 132, 44, 13, 0.97);
+
+  // MIDDLE RING: behind the raised core
+  const midY = 192;
+  svg += halfArc(132, 48, midY, 'back', col.squares[3], 0.6, 1);
+  svg += halfArc(132, 48, midY, 'front', col.squares[3], 0.35, 1);
+  svg += nodesOf(ringNodes(132, 48, midY, 8, Math.PI / 8 + 0.25), 13, 3.4, col.squares[3]);
+
+  // RAISED CORE: cylinder with a crystal on top
+  const baseY = 302;
+  const topY = 232;
+  const rx = 58, ry = 18;
+  svg += `<ellipse cx="${cx}" cy="${baseY + 4}" rx="${rx + 10}" ry="${ry}" fill="${col.squares[0]}" opacity="0.6"/>`;
+  svg += `<path d="M${cx - rx},${topY} L${cx - rx},${baseY} A${rx},${ry} 0 0 0 ${cx + rx},${baseY} L${cx + rx},${topY} Z" fill="url(#${p}accent)" opacity="0.22"/>`;
+  svg += `<line x1="${cx - rx}" y1="${topY}" x2="${cx - rx}" y2="${baseY}" stroke="${col.squares[3]}" stroke-width="1.2" opacity="0.7"/>`;
+  svg += `<line x1="${cx + rx}" y1="${topY}" x2="${cx + rx}" y2="${baseY}" stroke="${col.squares[4]}" stroke-width="1" opacity="0.5"/>`;
+  svg += `<ellipse cx="${cx}" cy="${baseY}" rx="${rx}" ry="${ry}" fill="none" stroke="${col.squares[4]}" stroke-width="1" opacity="0.6"/>`;
+  svg += `<ellipse cx="${cx}" cy="${topY}" rx="${rx}" ry="${ry}" fill="${col.squares[0]}" stroke="${col.squares[3]}" stroke-width="1.2"/>`;
+  svg += `<ellipse cx="${cx}" cy="${topY - 6}" rx="44" ry="13" fill="${col.squares[1]}" opacity="0.9" stroke="${col.squares[4]}" stroke-width="1"/>`;
+  // Crystal: front-left, front-right and top facets
+  svg += `<polygon points="${cx},${topY - 58} ${cx + 18},${topY - 20} ${cx},${topY - 6} ${cx - 18},${topY - 20}" fill="${col.squares[3]}" opacity="0.9"/>`;
+  svg += `<polygon points="${cx - 18},${topY - 20} ${cx},${topY - 6} ${cx},${topY + 8} ${cx - 18},${topY - 6}" fill="${col.squares[4]}" opacity="0.5"/>`;
+  svg += `<polygon points="${cx + 18},${topY - 20} ${cx},${topY - 6} ${cx},${topY + 8} ${cx + 18},${topY - 6}" fill="${col.squares[2]}" opacity="0.65"/>`;
+  svg += `<circle cx="${cx}" cy="${topY - 26}" r="5" fill="${col.card}" stroke="${col.squares[3]}" stroke-width="1.5"/>`;
+
+  // NEAREST RING: back half behind the core, front half in front of it
+  const frontY = 214;
+  const near = ringNodes(86, 32, frontY, 6, Math.PI / 8);
+  svg += halfArc(86, 32, frontY, 'back', col.squares[4], 0.5, 1.2);
+  svg += nodesOf(near.filter(n => !n.front), 20, 4.6, col.squares[4]);
+
+  // (core front layers already drawn) - front arc of the nearest ring
+  svg += halfArc(86, 32, frontY, 'front', col.squares[4], 0.9, 1.4);
+  svg += nodesOf(near.filter(n => n.front), 26, 4.6, col.squares[4]);
+
+  // Identity panel (raised glass)
+  svg += raisedPanel(56, 88, 520, 205, col, p, { depth: 12, rx: 12 });
+  svg += `<text x="86" y="128" font-family="${FONT}" font-size="14" letter-spacing="4" fill="${col.squares[3]}">NEURAL DIMENSION</text>`;
+  svg += `<text x="86" y="186" font-family="${FONT}" font-size="56" font-weight="700" fill="${col.text}">${escapeXmlText(SHORT_NAME)}</text>`;
+  svg += `<rect x="88" y="208" width="240" height="3" fill="url(#${p}accent)" rx="1"/>`;
+  if (showLocation) {
+    svg += `<text x="86" y="242" font-family="${FONT}" font-size="18" fill="${col.secondary}">${escapeXmlText(LOCATION)}</text>`;
   }
-  nodes.forEach((a, i) => {
-    nodes.forEach((b, j) => {
-      if (j <= i) return;
-      if (Math.hypot(a.x - b.x, a.y - b.y) < 180) {
-        svg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col.border}" stroke-width="1"/>`;
-      }
-    });
-  });
-  nodes.forEach((n) => {
-    svg += `<circle cx="${n.x}" cy="${n.y}" r="${n.r.toFixed(1)}" fill="${col.squares[3]}" opacity="0.5"/>`;
-  });
-
-  // Neural core hub with satellite nodes
-  const hub = { x: 985, y: 205 };
-  const satellites = [
-    { dx: -120, dy: -85, r: 7 }, { dx: 95, dy: -110, r: 6 }, { dx: 130, dy: 25, r: 8 },
-    { dx: 60, dy: 120, r: 6 }, { dx: -105, dy: 95, r: 7 }, { dx: -165, dy: -10, r: 5 },
-  ];
-  satellites.forEach((sat, i) => {
-    const x = hub.x + sat.dx, y = hub.y + sat.dy;
-    svg += `<line x1="${hub.x}" y1="${hub.y}" x2="${x}" y2="${y}" stroke="${col.squares[4]}" stroke-width="1.5" opacity="0.65"/>`;
-    svg += `<circle cx="${x}" cy="${y}" r="${sat.r}" fill="none" stroke="${i % 2 ? col.squares[4] : col.squares[3]}" stroke-width="2"/>`;
-    svg += `<circle cx="${x}" cy="${y}" r="2" fill="${i % 2 ? col.squares[3] : col.squares[4]}"/>`;
-  });
-  svg += `<circle cx="${hub.x}" cy="${hub.y}" r="26" fill="none" stroke="${col.squares[4]}" stroke-width="2.5"/>`;
-  svg += `<circle cx="${hub.x}" cy="${hub.y}" r="11" fill="${col.squares[3]}"/>`;
-  svg += `<circle cx="${hub.x}" cy="${hub.y}" r="4" fill="${col.squares[4]}"/>`;
-
-  // Signal pathway from the identity block toward the core
-  svg += `<polyline points="70,300 420,300 560,255 820,205" fill="none" stroke="${col.squares[3]}" stroke-width="1.5" stroke-dasharray="4 4" opacity="0.7"/>`;
-  svg += `<circle cx="70" cy="300" r="4" fill="${col.squares[3]}"/>`;
-
-  // Profile identity — use VERIFIED data (from config, never fabricated)
-  const font = `'Segoe UI', Helvetica, Arial, sans-serif`;
-  svg += `<text x="70" y="150" font-family="${font}" font-size="54" font-weight="700" fill="${col.text}">${escapeXmlText(SHORT_NAME)}</text>`;
-  svg += `<rect x="72" y="178" width="300" height="3" fill="url(#neuralGrad)"/>`;
-  svg += `<text x="70" y="222" font-family="${font}" font-size="25" font-weight="600" fill="url(#neuralGrad)">${escapeXmlText(ROLE)}</text>`;
-  svg += `<text x="70" y="262" font-family="${font}" font-size="19" fill="${col.secondary}">${escapeXmlText(LOCATION)}</text>`;
+  svg += `<polygon points="88,268 93,263 98,268 93,273" fill="${col.squares[3]}" opacity="0.9"/>`;
+  svg += `<text x="106" y="272" font-family="${MONO}" font-size="10" fill="${col.secondary}">projects / systems / experiments</text>`;
 
   svg += `</svg>`;
-
   await writeCard(svg, 'header', col);
   console.log('1. Header card rendered');
 }
 
-// ============================================================
-// CARD 2: About (git log graph)
-// ============================================================
+// CARD 2: Identity Layer
 async function renderAboutCard(col, VERIFIED, safe) {
-  // Input Layer: the operator's genuine about statements on a connected
-  // input bus. Genuine commit records (when API data provides them) are
-  // shown below as contribution signals. Nothing is fabricated.
-
   let lines = [];
   const hasRealCommitData = VERIFIED.commitMessages && VERIFIED.commitMessages.length > 0;
-
   if (!hasRealCommitData) {
     lines.unshift({ hash: '', message: 'No contribution data available', date: '' });
   } else {
     const apiContributions = VERIFIED.totalContributions;
     const displayCount = apiContributions !== undefined && apiContributions >= 0 ? Math.min(apiContributions, 24) : 0;
-
-    lines.unshift({
-      hash: VERIFIED.headHash || '',
-      message: VERIFIED.headMessage || 'Unavailable',
-      date: VERIFIED.headDate || 'Unavailable'
-    });
-
+    lines.unshift({ hash: VERIFIED.headHash || '', message: VERIFIED.headMessage || 'Unavailable', date: VERIFIED.headDate || 'Unavailable' });
     if (displayCount > 0 && VERIFIED.commitMessages && VERIFIED.commitMessages.length > 0) {
       for (let i = 0; i < displayCount; i++) {
         const msg = VERIFIED.commitMessages[i] || null;
         const realDate = VERIFIED.commitDates && VERIFIED.commitDates[i] ? VERIFIED.commitDates[i] : null;
-        const date = realDate ? realDate : 'Unavailable';
-        if (msg) {
-          lines.push({
-            hash: VERIFIED.commitHashes && VERIFIED.commitHashes[i] ? VERIFIED.commitHashes[i] : '',
-            message: msg,
-            date: date
-          });
-        }
+        if (msg) lines.push({ hash: VERIFIED.commitHashes && VERIFIED.commitHashes[i] ? VERIFIED.commitHashes[i] : '', message: msg, date: realDate ? realDate : 'Unavailable' });
       }
     }
   }
@@ -348,56 +388,47 @@ async function renderAboutCard(col, VERIFIED, safe) {
   const statements = Array.isArray(VERIFIED.about) ? VERIFIED.about : [];
   const rowH = 30;
   const width = 630;
-  const firstY = 64;
+  const firstY = 78;
   const stmtRows = Math.max(statements.length, 1);
-  const dividerY = firstY + stmtRows * rowH + 8;
-  const height = dividerY + 26 + lines.length * rowH + 18;
+  const dividerY = firstY + stmtRows * rowH + 12;
+  const height = dividerY + 30 + lines.length * rowH + 22;
+  const p = 'a';
 
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" role="img" aria-label="About input layer card" style="background: ${col.card}; border: 1px solid ${col.border};">`;
+  let svg = cardShell(width, height, col, p, '02', 'Identity Layer');
 
-  // Panel title with node icon
-  svg += `<circle cx="26" cy="24" r="7" fill="none" stroke="${col.squares[4]}" stroke-width="2"/>`;
-  svg += `<circle cx="26" cy="24" r="2.5" fill="${col.squares[3]}"/>`;
-  svg += `<text x="44" y="29" font-family="Menlo, monospace" font-size="12" font-weight="700" letter-spacing="3" fill="${col.squares[3]}">INPUT LAYER</text>`;
-
-  // Input bus connecting the statement nodes
+  // glass panel for statements
+  svg += raisedPanel(16, 46, width - 32, stmtRows * rowH + 16, col, p, { depth: 8, rx: 10 });
   if (statements.length > 1) {
-    svg += `<line x1="26" y1="${firstY}" x2="26" y2="${firstY + (statements.length - 1) * rowH}" stroke="${col.border}" stroke-width="2"/>`;
+    svg += `<line x1="34" y1="${firstY-6}" x2="34" y2="${firstY + (statements.length-1)*rowH + 6}" stroke="${col.squares[3]}" stroke-width="1" opacity="0.45"/>`;
   }
   if (statements.length > 0) {
     statements.forEach((line, i) => {
       const y = firstY + i * rowH;
-      svg += `<circle cx="26" cy="${y}" r="5" fill="${i % 2 ? col.squares[4] : col.squares[3]}"/>`;
-      svg += `<text x="44" y="${y + 4}" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="${col.text}">${escapeXmlText(line)}</text>`;
+      const accent = i%2?col.squares[4]:col.squares[3];
+      svg += `<polygon points="34,${y-5} 39,${y} 34,${y+5} 29,${y}" fill="${accent}" opacity="0.9"/>`;
+      svg += `<text x="50" y="${y + 4}" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="${col.text}">${escapeXmlText(line)}</text>`;
     });
   } else {
-    svg += `<circle cx="26" cy="${firstY}" r="5" fill="${col.squares[3]}"/>`;
-    svg += `<text x="44" y="${firstY + 4}" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="${col.secondary}">Unavailable</text>`;
+    svg += `<text x="50" y="${firstY+4}" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="${col.secondary}">Unavailable</text>`;
   }
 
-  // Contribution signals (genuine API commit records only)
-  svg += `<line x1="20" y1="${dividerY}" x2="${width - 20}" y2="${dividerY}" stroke="${col.border}" stroke-width="1"/>`;
-  svg += `<text x="26" y="${dividerY + 20}" font-family="Menlo, monospace" font-size="9" letter-spacing="2" fill="${col.secondary}">CONTRIBUTION SIGNALS</text>`;
+  // contribution signals
+  svg += `<line x1="20" y1="${dividerY}" x2="${width-20}" y2="${dividerY}" stroke="${col.border}" stroke-width="1"/>`;
+  svg += `<text x="28" y="${dividerY + 20}" font-family="Menlo, monospace" font-size="9" letter-spacing="2" fill="${col.secondary}">CONTRIBUTION SIGNALS</text>`;
   lines.forEach((line, i) => {
-    const y = dividerY + 26 + i * rowH;
-    svg += `<circle cx="26" cy="${y}" r="3" fill="${col.squares[0]}" stroke="${col.squares[3]}" stroke-width="1.5"/>`;
-    svg += `<text x="40" y="${y + 4}" font-family="Menlo, monospace" font-size="10" fill="${col.secondary}">${escapeXmlText(line.hash)}</text>`;
-    svg += `<text x="130" y="${y + 4}" font-family="Menlo, monospace" font-size="10" fill="${col.text}">${escapeXmlText(line.message)}</text>`;
-    svg += `<text x="${width - 20}" y="${y + 4}" text-anchor="end" font-family="Menlo, monospace" font-size="10" fill="${col.secondary}">${escapeXmlText(line.date)}</text>`;
+    const y = dividerY + 30 + i * rowH;
+    svg += `<circle cx="28" cy="${y}" r="3" fill="${col.squares[0]}" stroke="${col.squares[3]}" stroke-width="1.2"/>`;
+    svg += `<text x="42" y="${y + 4}" font-family="Menlo, monospace" font-size="10" fill="${col.secondary}">${escapeXmlText(line.hash)}</text>`;
+    svg += `<text x="132" y="${y + 4}" font-family="Menlo, monospace" font-size="10" fill="${col.text}">${escapeXmlText(line.message)}</text>`;
+    svg += `<text x="${width - 24}" y="${y + 4}" text-anchor="end" font-family="Menlo, monospace" font-size="10" fill="${col.secondary}">${escapeXmlText(line.date)}</text>`;
   });
-
   svg += `</svg>`;
   await writeCard(svg, 'about', col);
   console.log('2. About card rendered');
 }
 
-// ============================================================
-// CARD 3: Stack (8 square tiles per row with logos)
-// ============================================================
+// CARD 3: Technology Dimension
 async function renderStackCard(col, STACK) {
-  // Skill Network: one node per configured technology, clustered by the
-  // shared SKILL_GROUPS definitions. Placement is deterministic
-  // (fixed grid per group) and collision-free by construction.
   const groups = SKILL_GROUPS
     .map(([name, items]) => ({ name, items: items.filter(t => STACK.includes(t)) }))
     .filter(g => g.items.length > 0);
@@ -405,42 +436,49 @@ async function renderStackCard(col, STACK) {
   const ungrouped = STACK.filter(t => !groupedTech.has(t));
   if (ungrouped.length > 0) groups.push({ name: 'Additional', items: ungrouped });
 
-  const width = 700;
-  const pad = 20;
-  const gap = 16;
-  const headerH = 38;
+  const width = 720;
+  const pad = 22;
+  const gap = 18;
+  const headerH = 30;
   const rowH = 34;
+  const panelTop = 52;
   const maxRows = Math.max(1, ...groups.map(g => g.items.length));
-  const height = headerH + maxRows * rowH + 20;
+  const panelH = headerH + maxRows * rowH + 16;
+  const height = panelTop + panelH + 30;
   const colW = Math.floor((width - pad * 2 - (groups.length - 1) * gap) / Math.max(groups.length, 1));
+  const p = 's';
 
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" role="img" aria-label="Skill network card" style="background: ${col.card}; border: 1px solid ${col.border};">`;
+  let svg = cardShell(width, height, col, p, '03', 'Technology Dimension');
 
-  const font = `'Segoe UI', Helvetica, Arial, sans-serif`;
+  const monogram = (label) => {
+    const words = label.split(/[\s.]+/).filter(Boolean);
+    return (words.length > 1 ? words[0][0] + words[1][0] : label.slice(0, 2)).toUpperCase();
+  };
+  const techTile = (x, y, w, label, i) => {
+    const d = 5;
+    const accent = i % 2 ? col.squares[4] : col.squares[3];
+    let t = '';
+    t += `<rect x="${x}" y="${y}" width="${w}" height="22" rx="3" fill="${col.squares[0]}" opacity="0.7"/>`;
+    t += `<polygon points="${x},${y} ${x + d},${y - d} ${x + w + d},${y - d} ${x + w},${y}" fill="${col.squares[1]}" opacity="0.55"/>`;
+    t += `<polygon points="${x + w},${y} ${x + w + d},${y - d} ${x + w + d},${y + 22 - d} ${x + w},${y + 22}" fill="${col.squares[2]}" opacity="0.45"/>`;
+    t += `<polygon points="${x + 9},${y + 4} ${x + 13},${y + 7} ${x + 13},${y + 15} ${x + 9},${y + 18} ${x + 5},${y + 15} ${x + 5},${y + 7}" fill="${accent}" opacity="0.9"/>`;
+    t += `<text x="${x + 9}" y="${y + 14}" text-anchor="middle" font-family="${MONO}" font-size="6" font-weight="700" fill="${col.card}">${escapeXmlText(monogram(label))}</text>`;
+    t += `<text x="${x + 20}" y="${y + 15}" font-family="${FONT}" font-size="11" fill="${col.text}">${escapeXmlText(label)}</text>`;
+    return t;
+  };
+
   groups.forEach((g, ci) => {
-    const x0 = pad + ci * (colW + gap);
-    // Group header with node icon
-    svg += `<circle cx="${x0 + 6}" cy="24" r="5" fill="none" stroke="${col.squares[4]}" stroke-width="2"/>`;
-    svg += `<text x="${x0 + 18}" y="28" font-family="${font}" font-size="11" font-weight="700" letter-spacing="1" fill="${col.squares[3]}">${escapeXmlText(g.name.toUpperCase())}</text>`;
-    svg += `<line x1="${x0}" y1="36" x2="${x0 + colW}" y2="36" stroke="${col.border}" stroke-width="1"/>`;
-
-    // Vertical pathway connecting this cluster's nodes
-    const firstY = headerH + 16;
-    const lastY = firstY + (g.items.length - 1) * rowH;
+    const x = pad + ci * (colW + gap);
+    svg += raisedPanel(x, panelTop, colW, panelH, col, p, { depth: 10, rx: 8 });
+    svg += `<text x="${x + 10}" y="${panelTop + 20}" font-family="${FONT}" font-size="9.5" font-weight="700" letter-spacing="1" fill="${col.squares[3]}">${escapeXmlText(g.name.toUpperCase())}</text>`;
+    svg += `<line x1="${x + 8}" y1="${panelTop + 26}" x2="${x + colW - 8}" y2="${panelTop + 26}" stroke="${col.border}" stroke-width="1"/>`;
+    const firstY = panelTop + 48;
     if (g.items.length > 1) {
-      svg += `<line x1="${x0 + 8}" y1="${firstY}" x2="${x0 + 8}" y2="${lastY}" stroke="${col.border}" stroke-width="2"/>`;
+      svg += `<line x1="${x + 12}" y1="${firstY - 4}" x2="${x + 12}" y2="${firstY + (g.items.length - 1) * rowH - 4}" stroke="${col.squares[3]}" stroke-width="0.8" opacity="0.3" stroke-dasharray="3 3"/>`;
     }
     g.items.forEach((tech, ri) => {
-      const y = firstY + ri * rowH;
-      svg += `<circle cx="${x0 + 8}" cy="${y}" r="5" fill="${ri % 2 ? col.squares[4] : col.squares[3]}"/>`;
-      svg += `<text x="${x0 + 20}" y="${y + 4}" font-family="${font}" font-size="12" fill="${col.text}">${escapeXmlText(tech)}</text>`;
+      svg += techTile(x + 8, firstY + ri * rowH - 10, colW - 22, tech, ri);
     });
-
-    // Pathway connector to the next cluster
-    if (ci < groups.length - 1) {
-      const midY = headerH + 16 + Math.floor(Math.min(g.items.length, groups[ci + 1].items.length) / 2) * rowH;
-      svg += `<line x1="${x0 + colW}" y1="${midY}" x2="${x0 + colW + gap}" y2="${midY}" stroke="${col.squares[4]}" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.7"/>`;
-    }
   });
 
   svg += `</svg>`;
@@ -448,18 +486,13 @@ async function renderStackCard(col, STACK) {
   console.log('3. Skill network card rendered');
 }
 
-// ============================================================
-// CARD 4: Stats (half width)
-// ============================================================
+// CARD 4: Activity Dimension (stats)
 async function renderStatsCard(col, VERIFIED, safe) {
-  // Use genuine values; -1 explicitly means "unavailable via API"
-  // RULE: Do not use || 0 fallbacks that hide unavailable state
-  const commits = VERIFIED.totalCommitContributions;  // may be -1 (unavailable) or 0 (genuine)
-  const prs = VERIFIED.totalPullRequestContributions;  // may be -1 (unavailable) or 0 (genuine)
-  const issues = VERIFIED.totalIssueContributions;    // may be -1 (unavailable) or 0 (genuine)
-  const stars = VERIFIED.starCount;                    // may be -1 (unavailable) or 0 (genuine)
-  const reposCount = VERIFIED.repoCount;               // may be -1 (unavailable) or 0 (genuine)
-
+  const commits = VERIFIED.totalCommitContributions;
+  const prs = VERIFIED.totalPullRequestContributions;
+  const issues = VERIFIED.totalIssueContributions;
+  const stars = VERIFIED.starCount;
+  const reposCount = VERIFIED.repoCount;
   const values = [
     { label: 'Commits', value: commits },
     { label: 'PRs', value: prs },
@@ -467,37 +500,46 @@ async function renderStatsCard(col, VERIFIED, safe) {
     { label: 'Stars', value: stars },
     { label: 'Repos', value: reposCount },
   ];
-
-  // Calculate max value, treating -1 as unavailable (skip it)
-  // Only use values >= 0 for the range calculation
   const validValues = values.map(v => v.value).filter(v => v >= 0);
   const maxVal = validValues.length > 0 ? Math.max(...validValues) : 0;
   const logMin = 1;
-  // If all values are -1 (unavailable), logMax defaults to 10
   const logMax = validValues.length > 0 ? Math.max(maxVal, 10) : 10;
 
-  const cardWidth = 300;
-  const cardHeight = 260; // fits all 5 bars (last row ends at y=250)
-  const barHeight = 30;
-  const barWidth = 200;
+  const cardWidth = 330;
+  const barHeight = 26;
+  const barMax = 180;
+  const x0 = 22;
+  const rowH = 50;
+  const top = 58;
+  const cardHeight = top + values.length * rowH + 16;
+  const p = 'st';
 
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${cardWidth}" height="${cardHeight}" role="img" aria-label="Stats card" style="background: ${col.card}; border: 1px solid ${col.border};">`;
+  let svg = cardShell(cardWidth, cardHeight, col, p, '06', 'GitHub Activity');
 
   values.forEach((val, i) => {
-    const y = i * (barHeight + 20) + 20;
-    // Display "Unavailable" when value is -1; otherwise display the value
+    const y = top + i * rowH;
     const displayValue = val.value >= 0 ? val.value : 'Unavailable';
     const logValue = Math.log10(Math.max(val.value || 1, logMin));
     const logRange = Math.log10(logMax / logMin) || 1;
     const percent = logValue / logRange;
-    const barWidthScaled = percent * barWidth;
+    const bw = Math.max(0, percent * barMax);
 
-    svg += `<rect x="10" y="${y}" width="${barWidth}" height="${barHeight}" fill="${col.squares[0]}" rx="3"/>`;
-    svg += `<rect x="10" y="${y}" width="${barWidthScaled}" height="${barHeight}" fill="${col.squares[3]}" rx="3"/>`;
-    svg += `<circle cx="15" cy="${y + barHeight / 2}" r="3" fill="${col.squares[4]}"/>`;
-    svg += `<text x="${10 + barWidthScaled + 5}" y="${y + 20}" font-family="Menlo, monospace" font-size="11" fill="${col.text}">${escapeXmlText(val.label)}</text>`;
-    // Show "Unavailable" when the value was -1; otherwise show the number
-    svg += `<text x="${10 + barWidth + 5}" y="${y + 20 - 5}" font-family="Menlo, monospace" font-size="10" fill="${col.secondary}">${escapeXmlText(displayValue)}</text>`;
+    // Extruded track slab: top face, front face and right face
+    svg += `<rect x="${x0}" y="${y + barHeight}" width="${barMax}" height="7" fill="${col.squares[1]}" opacity="0.7"/>`;
+    svg += `<polygon points="${x0 + barMax},${y + barHeight} ${x0 + barMax + 7},${y + barHeight - 7} ${x0 + barMax + 7},${y + barHeight} ${x0 + barMax},${y + barHeight + 7}" fill="${col.squares[2]}" opacity="0.6"/>`;
+    svg += `<rect x="${x0}" y="${y}" width="${barMax}" height="${barHeight}" fill="${col.squares[0]}" rx="2"/>`;
+    svg += `<polygon points="${x0 + 1},${y} ${x0 + barMax - 1},${y} ${x0 + barMax + 6},${y - 6} ${x0 + 7},${y - 6}" fill="${col.card}" opacity="0.55"/>`;
+
+    if (bw > 1) {
+      // Extruded 3D bar: front, top and right faces
+      svg += `<polygon points="${x0 + 2},${y} ${x0 + bw},${y} ${x0 + bw + 6},${y - 6} ${x0 + 8},${y - 6}" fill="${col.squares[2]}" opacity="0.6"/>`;
+      svg += `<polygon points="${x0 + bw},${y} ${x0 + bw + 6},${y - 6} ${x0 + bw + 6},${y + barHeight - 6} ${x0 + bw},${y + barHeight}" fill="${col.squares[4]}" opacity="0.5"/>`;
+      svg += `<rect x="${x0}" y="${y}" width="${bw}" height="${barHeight}" fill="${col.squares[3]}" rx="2" opacity="0.9"/>`;
+      svg += `<line x1="${x0 + 2}" y1="${y + 2}" x2="${x0 + Math.max(2, bw - 2)}" y2="${y + 2}" stroke="${col.squares[2]}" stroke-width="1" opacity="0.5"/>`;
+    }
+    svg += `<circle cx="${x0 + 5}" cy="${y + barHeight / 2}" r="2.5" fill="${col.squares[4]}"/>`;
+    svg += `<text x="${x0}" y="${y + barHeight + 14}" font-family="${MONO}" font-size="10" fill="${col.text}">${escapeXmlText(val.label)}</text>`;
+    svg += `<text x="${x0 + barMax + 14}" y="${y + 17}" font-family="${MONO}" font-size="10" fill="${col.secondary}">${escapeXmlText(displayValue)}</text>`;
   });
 
   svg += `</svg>`;
@@ -505,175 +547,130 @@ async function renderStatsCard(col, VERIFIED, safe) {
   console.log('4. Stats card rendered');
 }
 
-// ============================================================
-// CARD 5: Languages (10x10 grid)
-// ============================================================
+// CARD 5: Languages
 async function renderLanguagesCard(col, VERIFIED) {
   const topLanguages = Array.isArray(VERIFIED.languages) ? VERIFIED.languages.slice(0, 10) : [];
+  const p = 'l';
   if (topLanguages.length === 0) {
-    // No genuine language data — show Unavailable, never invented percentages
-    let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="240" role="img" aria-label="Languages card" style="background: ${col.card}; border: 1px solid ${col.border};">`;
-    svg += `<text x="100" y="125" text-anchor="middle" font-family="Menlo, monospace" font-size="11" fill="${col.secondary}">Unavailable</text>`;
+    let svg = cardShell(240, 300, col, p, '07', 'Skills Overview');
+    svg += raisedPanel(22, 104, 180, 84, col, p, { depth: 8, rx: 10 });
+    svg += `<text x="112" y="152" text-anchor="middle" font-family="${MONO}" font-size="12" fill="${col.secondary}">Unavailable</text>`;
     svg += `</svg>`;
     await writeCard(svg, 'languages', col);
     console.log('5. Languages card rendered');
     return;
   }
 
-  const totalPercent = topLanguages.reduce((sum, [, p]) => sum + p, 0);
-  const percentPerSquare = totalPercent / 100 || 1;
+  // Every square represents 1% of the genuine language shares; squares are
+  // assigned by cumulative percentage so the grid stays proportional.
+  const totalPercent = topLanguages.reduce((sum, [, pct]) => sum + pct, 0) || 1;
+  const langColor = (i) => (i % 2 ? col.squares[3] : col.squares[4]);
+  const thresholds = [];
+  let acc = 0;
+  topLanguages.forEach(([name, pct], i) => { acc += pct; thresholds.push({ name, pct, upTo: acc, color: langColor(i) }); });
 
   const gridSize = 10;
   const cellSize = 20;
   const width = gridSize * cellSize;
-  const height = (gridSize + 2) * cellSize;
+  const legendRows = Math.ceil(topLanguages.length / 2);
+  const gridTop = 46;
+  const height = gridTop + gridSize * cellSize + 18 + legendRows * 13 + 6;
+  let svg = cardShell(width, height, col, p, '07', 'Skills Overview');
 
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" role="img" aria-label="Languages card" style="background: ${col.card}; border: 1px solid ${col.border};">`;
-
-  let squareIndex = 0;
-  for (let y = 0; y < gridSize; y++) {
-    for (let x = 0; x < gridSize; x++) {
-      const langIndex = Math.floor(squareIndex / gridSize);
-      if (langIndex < topLanguages.length) {
-        const [langName, pct] = topLanguages[langIndex];
-        const fillPct = Math.min(100, Math.max(0, Math.floor(pct / percentPerSquare)));
-        const color = col.squares[Math.min(fillPct, col.squares.length - 1)];
-        svg += `<rect x="${x * cellSize}" y="${y * cellSize}" width="${cellSize}" height="${cellSize}" fill="${color}"/>`;
-      } else {
-        svg += `<rect x="${x * cellSize}" y="${y * cellSize}" width="${cellSize}" height="${cellSize}" fill="${col.squares[0]}"/>`;
-      }
-      squareIndex++;
+  for (let idx = 0; idx < gridSize * gridSize; idx++) {
+    const pos = ((idx + 0.5) / (gridSize * gridSize)) * totalPercent;
+    const lang = thresholds.find(t => pos <= t.upTo);
+    const x = (idx % gridSize) * cellSize;
+    const y = gridTop + Math.floor(idx / gridSize) * cellSize;
+    if (lang) {
+      svg += `<polygon points="${x},${y} ${x + 2},${y - 2} ${x + cellSize},${y - 2} ${x + cellSize - 1},${y}" fill="${col.squares[1]}" opacity="0.35"/>`;
+      svg += `<rect x="${x}" y="${y}" width="${cellSize - 1}" height="${cellSize - 1}" fill="${lang.color}" rx="2"/>`;
+    } else {
+      svg += `<rect x="${x}" y="${y}" width="${cellSize - 1}" height="${cellSize - 1}" fill="${col.squares[0]}" rx="2"/>`;
     }
   }
 
-  const legendY = gridSize * cellSize + 10;
-  svg += `<text x="0" y="${legendY}" font-family="Menlo, monospace" font-size="10" fill="${col.text}">Top Languages</text>`;
-
+  const legendY = gridTop + gridSize * cellSize + 12;
+  svg += `<text x="0" y="${legendY}" font-family="${MONO}" font-size="10" fill="${col.text}">Top Languages</text>`;
   topLanguages.forEach(([langName, pct], i) => {
-    const squareIndex = i;
-    const x = (squareIndex % 5) * cellSize + 10;
-    const y = Math.floor(squareIndex / 5) * cellSize + legendY + 15;
-    const fillPct = Math.min(100, Math.floor(pct / percentPerSquare));
-    const color = col.squares[Math.min(fillPct, col.squares.length - 1)];
-    svg += `<rect x="${x}" y="${y}" width="10" height="10" fill="${color}"/>`;
-    svg += `<text x="${x + 15}" y="${y + 8}" font-family="Menlo, monospace" font-size="9" fill="${col.text}">${escapeXmlText(langName)} ${pct}%</text>`;
+    const x = (i % 2) * (width / 2) + 4;
+    const y = Math.floor(i / 2) * 13 + legendY + 14;
+    svg += `<rect x="${x}" y="${y - 7}" width="7" height="7" fill="${langColor(i)}" rx="1.5"/>`;
+    svg += `<text x="${x + 11}" y="${y}" font-family="${MONO}" font-size="8.5" fill="${col.text}">${escapeXmlText(langName)} ${pct}%</text>`;
   });
-
   svg += `</svg>`;
   await writeCard(svg, 'languages', col);
   console.log('5. Languages card rendered');
 }
 
-// ============================================================
-// CARD 6: Streak (full year graph)
-// ============================================================
+// CARD 6: Activity Dimension (streak)
 async function renderStreakCard(col, VERIFIED, safe) {
-  // RULE: Remove all || 0 metric fallbacks that hide unavailable state
-  // RULE: Remove hardcoded dates
-  // RULE: Display Unavailable for missing metrics
-  // RULE: Validate yearData levels and array shape
-
-  // hasRealData is true ONLY when we have genuine API yearData
-  // -1 for totalContributions/currentStreak/longestStreak means "unavailable via API"
   const hasRealYearData = VERIFIED.yearData && Array.isArray(VERIFIED.yearData) && VERIFIED.yearData.length > 0;
-
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="360" role="img" aria-label="Streak card" style="background: ${col.card}; border: 1px solid ${col.border};">`;
+  const p = 'sk';
+  const cardHeight = hasRealYearData ? 430 : 260;
+  let svg = cardShell(320, cardHeight, col, p, '08', 'Contribution Field');
 
   if (!hasRealYearData) {
-    // Show clean unavailable state — no random or fabricated data
-    // RULE: Display "Unavailable" not "0"
-    svg += `<text x="150" y="125" font-family="Menlo, monospace" font-size="14" fill="${col.secondary}" text-anchor="middle">Unavailable</text>`;
+    svg += raisedPanel(30, 100, 260, 84, col, p, { depth: 8, rx: 10 });
+    svg += `<text x="160" y="146" font-family="${MONO}" font-size="14" fill="${col.secondary}" text-anchor="middle">Unavailable</text>`;
   } else {
-    // Use genuine API data only
-    const contributions = VERIFIED.totalContributions;  // may be -1 or a genuine number >= 0
-
-    // Display total: show the number if >=0, otherwise "Unavailable"
+    const contributions = VERIFIED.totalContributions;
     const totalDisplay = contributions >= 0 ? contributions : 'Unavailable';
-
-    // Display current streak: -1 means Unavailable
     const streakDisplay = VERIFIED.currentStreak >= 0 ? `${VERIFIED.currentStreak} days` : 'Unavailable';
-
-    // Display longest streak: -1 means Unavailable
     const longestDisplay = VERIFIED.longestStreak >= 0 ? `${VERIFIED.longestStreak} days` : 'Unavailable';
-
-    // Display start date: from API data only, no hardcoded 2024
     const startDisplay = VERIFIED.startDate === 'Unavailable' ? 'Unavailable' : VERIFIED.startDate;
 
-    svg += `<text x="150" y="50" font-family="Menlo, monospace" font-size="11" fill="${col.text}">Total: ${escapeXmlText(totalDisplay)}</text>`;
-    svg += `<text x="150" y="80" font-family="Menlo, monospace" font-size="11" fill="${col.secondary}">Current streak: ${escapeXmlText(streakDisplay)}</text>`;
-    svg += `<text x="150" y="110" font-family="Menlo, monospace" font-size="11" fill="${col.secondary}">Longest streak: ${escapeXmlText(longestDisplay)}</text>`;
-    svg += `<text x="150" y="140" font-family="Menlo, monospace" font-size="11" fill="${col.secondary}">Started: ${escapeXmlText(startDisplay)}</text>`;
+    svg += raisedPanel(18, 42, 284, 86, col, p, { depth: 8, rx: 8 });
+    svg += `<text x="30" y="64" font-family="${MONO}" font-size="10" fill="${col.text}">Total: ${escapeXmlText(totalDisplay)}</text>`;
+    svg += `<text x="30" y="82" font-family="${MONO}" font-size="10" fill="${col.secondary}">Current streak: ${escapeXmlText(streakDisplay)}</text>`;
+    svg += `<text x="30" y="100" font-family="${MONO}" font-size="10" fill="${col.secondary}">Longest streak: ${escapeXmlText(longestDisplay)}</text>`;
+    svg += `<text x="30" y="118" font-family="${MONO}" font-size="10" fill="${col.secondary}">Started: ${escapeXmlText(startDisplay)}</text>`;
 
-    // Render contribution squares from real API yearData if available
-    if (hasRealYearData && VERIFIED.yearData.length > 0) {
-      const graphGrid = 20;
-      const cell = 12;
-      const graphWidth = graphGrid * cell;
-      const graphHeight = graphGrid * cell;
-      const offsetX = 20;
-      const offsetY = 20;
-
-      for (let i = 0; i < VERIFIED.yearData.length; i++) {
-        // Validate yearData level — must be a number
-        const level = Number(VERIFIED.yearData[i]);
-        // Clamp level to 0-4 range (4 = darkest)
-        const clampedLevel = Number.isFinite(level) ? Math.min(4, Math.max(0, level)) : 0;
-        const color = col.squares[clampedLevel] || col.squares[0];
-
-        const row = Math.floor(i / graphGrid);
-        const colIdx = i % graphGrid;
-        const x = offsetX + colIdx * cell;
-        const y = offsetY + row * cell;
-
-        svg += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="${color}" rx="1"/>`;
+    // Extruded contribution cells (genuine API levels only)
+    const graphGrid = 26;
+    const cell = 10;
+    const offsetX = 30;
+    const offsetY = 142;
+    for (let i = 0; i < VERIFIED.yearData.length; i++) {
+      const level = Number(VERIFIED.yearData[i]);
+      const clampedLevel = Number.isFinite(level) ? Math.min(4, Math.max(0, level)) : 0;
+      const color = col.squares[clampedLevel] || col.squares[0];
+      const x = offsetX + (i % graphGrid) * cell;
+      const y = offsetY + Math.floor(i / graphGrid) * cell;
+      if (clampedLevel > 0) {
+        svg += `<polygon points="${x},${y} ${x + 2},${y - 2} ${x + cell - 1},${y - 2} ${x + cell - 3},${y}" fill="${col.squares[3]}" opacity="0.4"/>`;
+        svg += `<polygon points="${x + cell - 3},${y} ${x + cell - 1},${y - 2} ${x + cell - 1},${y + cell - 3} ${x + cell - 3},${y + cell - 1}" fill="${col.squares[4]}" opacity="0.3"/>`;
       }
-
-      // Highlight longest streak from real data
-      // Only highlight when we have genuine longestStreak >= 0
-      if (VERIFIED.longestStreak >= 0) {
-        let streakCount = 0;
-        // Count actual consecutive days with contributions > 0
-        for (let i = 0; i < VERIFIED.yearData.length && streakCount < VERIFIED.longestStreak; i++) {
-          if (Number(VERIFIED.yearData[i]) > 0) {
-            streakCount++;
-            const row = Math.floor(i / graphGrid);
-            const colIdx = i % graphGrid;
-            const x = offsetX + colIdx * cell;
-            const y = offsetY + row * cell;
-            svg += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="${col.squares[4]}" rx="1"/>`;
-          }
+      svg += `<rect x="${x}" y="${y}" width="${cell - 1}" height="${cell - 1}" fill="${color}" rx="1.5"/>`;
+    }
+    if (VERIFIED.longestStreak >= 0) {
+      let streakCount = 0;
+      for (let i = 0; i < VERIFIED.yearData.length && streakCount < VERIFIED.longestStreak; i++) {
+        if (Number(VERIFIED.yearData[i]) > 0) {
+          streakCount++;
+          const x = offsetX + (i % graphGrid) * cell;
+          const y = offsetY + Math.floor(i / graphGrid) * cell;
+          svg += `<rect x="${x}" y="${y}" width="${cell - 1}" height="${cell - 1}" fill="${col.squares[4]}" rx="1.5" opacity="0.95"/>`;
         }
       }
     }
+
+    const statsY = 330;
+    svg += `<line x1="18" y1="${statsY - 22}" x2="302" y2="${statsY - 22}" stroke="${col.border}" stroke-width="1"/>`;
+    svg += `<text x="20" y="${statsY}" font-family="${MONO}" font-size="11" fill="${col.text}">Total: ${escapeXmlText(totalDisplay)}</text>`;
+    svg += `<text x="20" y="${statsY + 20}" font-family="${MONO}" font-size="11" fill="${col.secondary}">Current streak: ${escapeXmlText(streakDisplay)}</text>`;
+    svg += `<text x="20" y="${statsY + 40}" font-family="${MONO}" font-size="11" fill="${col.secondary}">Longest streak: ${escapeXmlText(longestDisplay)}</text>`;
+    svg += `<text x="20" y="${statsY + 60}" font-family="${MONO}" font-size="11" fill="${col.secondary}">Started: ${escapeXmlText(startDisplay)}</text>`;
   }
-
-  // Stats section below the graph
-  const statsY = 255; // below the 240px graph; last line at y=345 fits height 360
-  // Display values, showing "Unavailable" when -1
-  const totalDisplay = VERIFIED.totalContributions >= 0 ? VERIFIED.totalContributions : 'Unavailable';
-  const currentStreakDisplay = VERIFIED.currentStreak >= 0 ? `${VERIFIED.currentStreak} days` : 'Unavailable';
-  const longestStreakDisplay = VERIFIED.longestStreak >= 0 ? `${VERIFIED.longestStreak} days` : 'Unavailable';
-  const startDisplay = VERIFIED.startDate === 'Unavailable' ? 'Unavailable' : VERIFIED.startDate;
-
-  svg += `<text x="20" y="${statsY + 30}" font-family="Menlo, monospace" font-size="11" fill="${col.text}">Total: ${escapeXmlText(totalDisplay)}</text>`;
-  svg += `<text x="20" y="${statsY + 50}" font-family="Menlo, monospace" font-size="11" fill="${col.secondary}">Current streak: ${escapeXmlText(currentStreakDisplay)}</text>`;
-  svg += `<text x="20" y="${statsY + 70}" font-family="Menlo, monospace" font-size="11" fill="${col.secondary}">Longest streak: ${escapeXmlText(longestStreakDisplay)}</text>`;
-  svg += `<text x="20" y="${statsY + 90}" font-family="Menlo, monospace" font-size="11" fill="${col.secondary}">Started: ${escapeXmlText(startDisplay)}</text>`;
 
   svg += `</svg>`;
   await writeCard(svg, 'streak', col);
   console.log('6. Streak card rendered');
 }
 
-// ============================================================
-// CARD 7: Projects (4 repos)
-// ============================================================
+// CARD 7: Project Universe
 async function renderProjectsCard(col, VERIFIED, safe) {
-  // Project Network: every configured project as a node card in a
-  // two-column grid. Names/descriptions are word-wrapped (long words
-  // hard-split) so nothing overlaps or clips at the cell edge.
   const projects = Array.isArray(VERIFIED.projects) ? VERIFIED.projects : [];
-
   const wrapText = (text, maxChars, maxLines) => {
     const words = String(text).split(/\s+/).filter(Boolean);
     const lines = [];
@@ -695,49 +692,61 @@ async function renderProjectsCard(col, VERIFIED, safe) {
     if (line) lines.push(line);
     if (lines.length > maxLines) {
       const kept = lines.slice(0, maxLines);
-      kept[maxLines - 1] = kept[maxLines - 1].replace(/\s+$/, '') + '…';
+      kept[maxLines - 1] = kept[maxLines - 1].replace(/\s+$/, '') + '.';
       return kept;
     }
     return lines;
   };
 
-  const width = 630;
+  const width = 680;
   const cellW = 300;
-  const cellH = 124;
-  const gapX = 14;
-  const gapY = 12;
-  const pad = 12;
+  const cellH = 132;
+  const gapX = 22;
+  const gapY = 22;
+  const pad = 18;
+  const top = 48;
+  const depth = 10;
   const cols = 2;
   const rows = Math.max(1, Math.ceil(projects.length / cols));
-  const height = pad * 2 + rows * cellH + Math.max(0, rows - 1) * gapY;
+  const height = top + rows * cellH + Math.max(0, rows - 1) * gapY + depth + 12;
+  const p = 'pr';
 
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" role="img" aria-label="Project network card" style="background: ${col.card}; border: 1px solid ${col.border};">`;
+  let svg = cardShell(width, height, col, p, '04', 'Project Universe');
 
   if (projects.length === 0) {
-    svg += `<text x="${width / 2}" y="${height / 2}" text-anchor="middle" font-family="Menlo, monospace" font-size="12" fill="${col.secondary}">Unavailable</text>`;
+    svg += `<text x="${width / 2}" y="${height / 2}" text-anchor="middle" font-family="${MONO}" font-size="12" fill="${col.secondary}">Unavailable</text>`;
   }
 
   projects.forEach((proj, i) => {
     const x = pad + (i % cols) * (cellW + gapX);
-    const y = pad + Math.floor(i / cols) * (cellH + gapY);
+    const y = top + Math.floor(i / cols) * (cellH + gapY);
     const url = safeHttpUrl(proj.link);
     const nameLines = wrapText(proj.name || 'Project', 26, 3);
     const descLines = proj.description ? wrapText(proj.description, 36, 2) : [];
-    const tech = [proj.language, ...(Array.isArray(proj.tags) ? proj.tags : [])].filter(Boolean).join(' · ');
-    const techLine = tech.length > 44 ? tech.slice(0, 43).trimEnd() + '…' : tech;
+    const tech = [proj.language, ...(Array.isArray(proj.tags) ? proj.tags : [])].filter(Boolean).join(' \u00b7 ');
+    const techLine = tech.length > 46 ? tech.slice(0, 45).trimEnd() + '.' : tech;
 
-    let cell = `<rect x="${x}" y="${y}" width="${cellW}" height="${cellH}" fill="${col.squares[0]}" rx="6"/>`;
-    cell += `<rect x="${x}" y="${y}" width="${cellW}" height="${cellH}" fill="none" stroke="${col.squares[3]}" stroke-width="1" rx="6"/>`;
-    cell += `<circle cx="${x + 18}" cy="${y + 20}" r="6" fill="none" stroke="${col.squares[4]}" stroke-width="2"/>`;
-    cell += `<circle cx="${x + 18}" cy="${y + 20}" r="2" fill="${col.squares[3]}"/>`;
+    let cell = '';
+    // cast shadow + extruded top/right faces
+    cell += `<rect x="${x + depth + 6}" y="${y + 8}" width="${cellW}" height="${cellH}" rx="6" fill="${col.squares[0]}" opacity="0.35"/>`;
+    cell += `<polygon points="${x},${y} ${x + depth},${y - depth} ${x + cellW + depth},${y - depth} ${x + cellW},${y}" fill="${col.squares[1]}" opacity="0.95"/>`;
+    cell += `<polygon points="${x + cellW},${y} ${x + cellW + depth},${y - depth} ${x + cellW + depth},${y + cellH - depth} ${x + cellW},${y + cellH}" fill="${col.squares[2]}" opacity="0.75"/>`;
+    // front face
+    cell += `<rect x="${x}" y="${y}" width="${cellW}" height="${cellH}" rx="6" fill="url(#${p}panel)" stroke="${col.border}" stroke-width="1"/>`;
+    cell += `<line x1="${x + 8}" y1="${y + 1}" x2="${x + cellW - 8}" y2="${y + 1}" stroke="${col.squares[3]}" stroke-width="1.2" opacity="0.75"/>`;
+    // raised title plate
+    cell += `<rect x="${x + 8}" y="${y + 8}" width="${cellW - 16}" height="${nameLines.length * 15 + 6}" rx="4" fill="${col.squares[0]}" opacity="0.55"/>`;
+    cell += `<line x1="${x + 8}" y1="${y + 8}" x2="${x + cellW - 8}" y2="${y + 8}" stroke="${col.squares[4]}" stroke-width="1" opacity="0.5"/>`;
     nameLines.forEach((line, li) => {
-      cell += `<text x="${x + 32}" y="${y + 25 + li * 15}" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="${col.text}">${escapeXmlText(line)}</text>`;
+      cell += `<text x="${x + 16}" y="${y + 21 + li * 15}" font-family="${FONT}" font-size="12" font-weight="700" fill="${col.text}">${escapeXmlText(line)}</text>`;
     });
     descLines.forEach((line, li) => {
-      cell += `<text x="${x + 32}" y="${y + 28 + nameLines.length * 15 + li * 14}" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" fill="${col.secondary}">${escapeXmlText(line)}</text>`;
+      cell += `<text x="${x + 14}" y="${y + 34 + nameLines.length * 15 + li * 14}" font-family="${FONT}" font-size="10" fill="${col.secondary}">${escapeXmlText(line)}</text>`;
     });
+    // dimensional separator + tech label
+    cell += `<line x1="${x + 12}" y1="${y + cellH - 26}" x2="${x + cellW - 12}" y2="${y + cellH - 26}" stroke="${col.border}" stroke-width="1" opacity="0.9"/>`;
     if (techLine) {
-      cell += `<text x="${x + 18}" y="${y + cellH - 12}" font-family="Menlo, monospace" font-size="9" fill="${col.squares[3]}">${escapeXmlText(techLine)}</text>`;
+      cell += `<text x="${x + 14}" y="${y + cellH - 10}" font-family="${MONO}" font-size="9" fill="${col.squares[3]}">${escapeXmlText(techLine)}</text>`;
     }
     svg += url ? `<a href="${escapeXmlAttribute(url)}" target="_blank">${cell}</a>` : cell;
   });
@@ -747,16 +756,72 @@ async function renderProjectsCard(col, VERIFIED, safe) {
   console.log('7. Project network card rendered');
 }
 
-// ============================================================
-// CARD 8: Links (4 small buttons)
-// ============================================================
+// CARD 5: Experience Timeline (verified statements only)
+async function renderTimelineCard(col, ABOUT) {
+  const entries = [ABOUT[0], ABOUT[2], ABOUT[3]].filter(Boolean);
+  const width = 630;
+  const rowH = 62;
+  const top = 62;
+  const height = top + Math.max(entries.length, 1) * rowH + 20;
+  const p = 'tl';
+  let svg = cardShell(width, height, col, p, '05', 'Experience Timeline');
+
+  const x0 = 46;
+  const wrap = (text, maxChars, maxLines) => {
+    const words = String(text).split(/\s+/).filter(Boolean);
+    const lines = [];
+    let line = '';
+    for (const w of words) {
+      if (!line) line = w;
+      else if ((line + ' ' + w).length <= maxChars) line += ' ' + w;
+      else { lines.push(line); line = w; }
+    }
+    if (line) lines.push(line);
+    if (lines.length > maxLines) {
+      const kept = lines.slice(0, maxLines);
+      kept[maxLines - 1] = kept[maxLines - 1].replace(/\s+$/, '') + '.';
+      return kept;
+    }
+    return lines;
+  };
+
+  if (entries.length === 0) {
+    svg += `<text x="${width / 2}" y="${height / 2}" text-anchor="middle" font-family="${MONO}" font-size="12" fill="${col.secondary}">Unavailable</text>`;
+  }
+  if (entries.length > 1) {
+    svg += `<line x1="${x0}" y1="${top}" x2="${x0}" y2="${top + (entries.length - 1) * rowH}" stroke="url(#${p}accent)" stroke-width="2" opacity="0.65"/>`;
+  }
+  entries.forEach((line, i) => {
+    const y = top + i * rowH;
+    // A year chip appears only when the statement itself contains a year.
+    const year = (line.match(/\b(?:19|20)\d{2}\b/) || [])[0] || null;
+    svg += raisedPanel(x0 + 20, y - 20, width - x0 - 42, 44, col, p, { depth: 6, rx: 8 });
+    svg += `<polygon points="${x0},${y - 7} ${x0 + 7},${y} ${x0},${y + 7} ${x0 - 7},${y}" fill="${col.card}" stroke="${col.squares[3]}" stroke-width="1.5"/>`;
+    svg += `<circle cx="${x0}" cy="${y}" r="2.5" fill="${col.squares[4]}"/>`;
+    svg += `<line x1="${x0 + 8}" y1="${y}" x2="${x0 + 20}" y2="${y}" stroke="${col.border}" stroke-width="1"/>`;
+    const lines = wrap(line, 70, 2);
+    lines.forEach((l, li) => {
+      svg += `<text x="${x0 + 30}" y="${y - 6 + li * 14}" font-family="${FONT}" font-size="11" fill="${col.text}">${escapeXmlText(l)}</text>`;
+    });
+    if (year) {
+      const chipW = year.length * 6.5 + 12;
+      const chipX = x0 + 20 + (width - x0 - 42) - chipW - 8;
+      svg += `<rect x="${chipX}" y="${y - 9}" width="${chipW}" height="15" rx="7" fill="${col.squares[0]}" stroke="${col.squares[3]}" stroke-width="0.8"/>`;
+      svg += `<text x="${chipX + chipW / 2}" y="${y + 2}" text-anchor="middle" font-family="${MONO}" font-size="8.5" fill="${col.squares[3]}">${escapeXmlText(year)}</text>`;
+    }
+  });
+
+  svg += `</svg>`;
+  await writeCard(svg, 'timeline', col);
+  console.log('Experience timeline rendered');
+}
+
+// CARD 8: Connection Layer
 async function renderLinksCard(col, VERIFIED, safe, margin) {
-  // Connection Layer: one pill per verified link. Each pill carries its
-  // own validated URL; filtering one link can never shift another
-  // button onto the wrong href.
   const links = VERIFIED.links || {};
+  const username = VERIFIED.githubUsername || 'Sudhakar-2005';
   const btns = [
-    { label: 'GitHub', url: safeHttpUrl(links.github) || `https://github.com/${USERNAME}` },
+    { label: 'GitHub', url: safeHttpUrl(links.github) || `https://github.com/${username}` },
   ];
   const portfolioUrl = safeHttpUrl(PORTFOLIO_URL);
   if (portfolioUrl) btns.push({ label: 'Portfolio', url: portfolioUrl });
@@ -772,20 +837,24 @@ async function renderLinksCard(col, VERIFIED, safe, margin) {
     btns.push({ label: 'Email', url: `mailto:${links.email.trim()}` });
   }
 
-  const pillW = 104;
-  const pillH = 30;
-  const totalWidth = margin * 2 + btns.length * pillW + Math.max(0, btns.length - 1) * margin;
-  const totalHeight = pillH + margin * 2;
+  const pillW = 110;
+  const pillH = 32;
+  const gap = 12;
+  const totalWidth = margin * 2 + btns.length * pillW + Math.max(0, btns.length - 1) * gap;
+  const totalHeight = 36 + pillH + 24;
+  const p = 'ln';
 
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${totalWidth}" height="${totalHeight}" role="img" aria-label="Connection layer card" style="background: ${col.card}; border: 1px solid ${col.border};">`;
+  let svg = cardShell(totalWidth, totalHeight, col, p, '09', 'Connect');
 
   btns.forEach((btn, i) => {
-    const x = margin + i * (pillW + margin);
-    const y = margin;
+    const x = margin + i * (pillW + gap);
+    const y = 44;
     svg += `<a href="${escapeXmlAttribute(btn.url)}" target="_blank">`;
-    svg += `<rect x="${x}" y="${y}" width="${pillW}" height="${pillH}" fill="${col.squares[0]}" stroke="${col.squares[3]}" stroke-width="1" rx="15"/>`;
-    svg += `<circle cx="${x + 15}" cy="${y + pillH / 2}" r="4" fill="${col.squares[4]}"/>`;
-    svg += `<text x="${x + 25}" y="${y + pillH / 2 + 4}" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="${col.text}">${escapeXmlText(btn.label)}</text>`;
+    svg += `<rect x="${x+2}" y="${y+3}" width="${pillW}" height="${pillH}" rx="16" fill="${col.squares[0]}" opacity="0.35"/>`;
+    svg += `<rect x="${x}" y="${y}" width="${pillW}" height="${pillH}" fill="${col.squares[0]}" stroke="${col.border}" stroke-width="1" rx="16"/>`;
+    svg += `<line x1="${x+16}" y1="${y+1}" x2="${x+pillW-16}" y2="${y+1}" stroke="${col.squares[3]}" stroke-width="1" opacity="0.6"/>`;
+    svg += `<circle cx="${x + 16}" cy="${y + pillH / 2}" r="4" fill="${col.squares[4]}"/>`;
+    svg += `<text x="${x + 28}" y="${y + pillH / 2 + 4}" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="${col.text}">${escapeXmlText(btn.label)}</text>`;
     svg += `</a>`;
   });
 
@@ -794,55 +863,44 @@ async function renderLinksCard(col, VERIFIED, safe, margin) {
   console.log('8. Connection layer card rendered');
 }
 
-// ============================================================
 // CARD 9: Footer
-// ============================================================
 async function renderFooterCard(col) {
   const width = 630;
-  const height = 96; // text line sits at y=85
-
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" role="img" aria-label="Footer card" style="background: ${col.card}; border: 1px solid ${col.border};">`;
-
-  svg += `<text x="20" y="30" font-family="Menlo, monospace" font-size="14" fill="${col.secondary}">Profile cards</text>`;
-  svg += `<line x1="540" y1="30" x2="600" y2="30" stroke="${col.border}" stroke-width="1.5"/>`;
-  svg += `<circle cx="540" cy="30" r="4" fill="${col.squares[3]}"/>`;
-  svg += `<circle cx="570" cy="30" r="5" fill="none" stroke="${col.squares[4]}" stroke-width="2"/>`;
-  svg += `<circle cx="600" cy="30" r="4" fill="${col.squares[3]}"/>`;
-
+  const height = 96;
+  const p = 'f';
+  let svg = cardShell(width, height, col, p, '10', 'Footer', { header: false });
+  svg += `<text x="20" y="30" font-family="Menlo, monospace" font-size="12" letter-spacing="2" fill="${col.secondary}">NEURAL DIMENSION</text>`;
+  svg += `<line x1="480" y1="30" x2="600" y2="30" stroke="${col.border}" stroke-width="1"/>`;
+  svg += `<circle cx="480" cy="30" r="3" fill="${col.squares[3]}"/>`;
+  svg += `<circle cx="540" cy="30" r="5" fill="none" stroke="${col.squares[4]}" stroke-width="1.5"/>`;
+  svg += `<circle cx="540" cy="30" r="2" fill="${col.squares[3]}"/>`;
+  svg += `<circle cx="600" cy="30" r="3" fill="${col.squares[3]}"/>`;
   const barX = 20;
   const barY = 55;
   const barWidth = 500;
   const barHeight = 10;
   const totalSquares = 12;
-
   for (let i = 0; i < totalSquares; i++) {
     const x = barX + i * (barWidth / totalSquares);
-    const color = col.squares[4];
-    const rx = 3;
-    svg += `<rect x="${x}" y="${barY}" width="${barWidth / totalSquares}" height="${barHeight}" fill="${color}" rx="${rx}"/>`;
+    const color = i % 3 === 0 ? col.squares[4] : col.squares[3];
+    svg += `<rect x="${x}" y="${barY}" width="${barWidth / totalSquares - 2}" height="${barHeight}" fill="${color}" rx="2" opacity="0.45"/>`;
   }
-
   svg += `<text x="${barX}" y="${barY + barHeight + 20}" font-family="Menlo, monospace" font-size="11" fill="${col.secondary}" style="dominant-baseline: center;">Everything up-to-date</text>`;
-
   svg += `</svg>`;
   await writeCard(svg, 'footer', col);
   console.log('9. Footer card rendered');
 }
 
-// ============================================================
-// GENERATE README.MD
-// ============================================================
+// README
 function generateREADME(VERIFIED, safe, USERNAME, SHORT_NAME, ROLE, LOCATION, ABOUT, STACK, PROJECTS, LINKS) {
   const pic = (card) => {
     const lightImg = `./profile/cards/${card}.svg`;
     const darkImg = `./profile/cards/${card}-dark.svg`;
     const alt = `${card.charAt(0).toUpperCase() + card.slice(1)} card`;
-    return `<picture>\n  <source media="(prefers-color-scheme: light)" srcset="${lightImg}">\n  <source media="(prefers-color-scheme: dark)" srcset="${darkImg}">\n  <img alt="${escapeXmlAttribute(alt)}" src="${lightImg}" style="width:100%;">\n</picture>`;
+    // Natural size for small cards; GitHub's max-width caps the wide ones.
+    return `<picture>\n  <source media="(prefers-color-scheme: light)" srcset="${lightImg}">\n  <source media="(prefers-color-scheme: dark)" srcset="${darkImg}">\n  <img alt="${escapeXmlAttribute(alt)}" src="${lightImg}" style="max-width:100%;">\n</picture>`;
   };
 
-  // Skill Network: group the operator-configured stack logically.
-  // Only technologies present in STACK are listed; anything ungrouped
-  // falls back into an "Additional" line so no skill is ever dropped.
   const skillGroups = SKILL_GROUPS;
   const groupedTech = new Set(skillGroups.flatMap(([, items]) => items));
   const skillLines = skillGroups
@@ -854,29 +912,17 @@ function generateREADME(VERIFIED, safe, USERNAME, SHORT_NAME, ROLE, LOCATION, AB
     .map(g => `- **${escapeXmlText(g.name)}:** ${g.items.map(t => escapeXmlText(t)).join(', ')}`)
     .join('\n');
 
-  const aboutMd = (ABOUT || []).map(line => `- ${escapeXmlText(line)}`).join('\n');
-
-  // Experience: only statements already present in the operator's
-  // configured about lines (building / shipped / contributing).
-  // No employers, titles, or achievements are claimed.
-  const experienceLines = [ABOUT[0], ABOUT[2], ABOUT[3]].filter(Boolean);
-  const experienceMd = experienceLines.map(line => `- ${escapeXmlText(line)}`).join('\n');
-
-  // Project Network: every configured project with a validated URL.
-  // Description/technology lines appear only when genuinely configured.
   const projectsMd = PROJECTS.map(proj => {
     const url = safeHttpUrl(proj.link);
     const name = escapeXmlText(proj.name || 'Project');
     const title = url ? `[${name}](${escapeXmlAttribute(url)})` : name;
     const meta = [proj.language, ...(Array.isArray(proj.tags) ? proj.tags : [])]
-      .filter(Boolean).map(t => escapeXmlText(t)).join(' · ');
+      .filter(Boolean).map(t => escapeXmlText(t)).join(' \u00b7 ');
     const desc = proj.description ? `\n  ${escapeXmlText(proj.description)}` : '';
     const metaLine = meta ? `\n  Technologies: ${meta}` : '';
     return `- **${title}**${desc}${metaLine}`;
   }).join('\n');
 
-  // Connection Layer: verified links only (config-provided, URL-validated).
-  // No email is configured, so none is shown.
   const githubUrl = `https://github.com/${USERNAME}`;
   const portfolioUrl = PORTFOLIO_URL;
   const instagramUrl = safeHttpUrl(LINKS.instagram);
@@ -889,28 +935,25 @@ function generateREADME(VERIFIED, safe, USERNAME, SHORT_NAME, ROLE, LOCATION, AB
   }
   const connectionMd = connectionLines.join('\n');
 
+  // No role/title label in headline or tagline (identity rule).
   const readme = [
     `# ${escapeXmlText(SHORT_NAME)}`,
     '',
-    `**${escapeXmlText(ROLE)}**`,
+    'Building practical AI systems across real projects, products, and experiments.',
     '',
-    'Building practical AI-powered systems across frontend, backend, APIs, and applied machine learning.',
-    '',
-    '## Neural Core',
+    '## Hero Dimension',
     '',
     pic('header'),
     '',
     '---',
     '',
-    '## Input Layer',
-    '',
-    aboutMd,
+    '## Identity Layer',
     '',
     pic('about'),
     '',
     '---',
     '',
-    '## Skill Network',
+    '## Technology Dimension',
     '',
     skillsMd,
     '',
@@ -918,7 +961,7 @@ function generateREADME(VERIFIED, safe, USERNAME, SHORT_NAME, ROLE, LOCATION, AB
     '',
     '---',
     '',
-    '## Project Network',
+    '## Project Universe',
     '',
     projectsMd,
     '',
@@ -926,13 +969,13 @@ function generateREADME(VERIFIED, safe, USERNAME, SHORT_NAME, ROLE, LOCATION, AB
     '',
     '---',
     '',
-    '## Experience',
+    '## Experience Timeline',
     '',
-    experienceMd,
+    pic('timeline'),
     '',
     '---',
     '',
-    '## GitHub Activity',
+    '## Activity Dimension',
     '',
     'Contribution statistics are fetched from the GitHub API; any metric that is unavailable is shown as "Unavailable" rather than estimated.',
     '',
@@ -959,17 +1002,12 @@ function generateREADME(VERIFIED, safe, USERNAME, SHORT_NAME, ROLE, LOCATION, AB
     '',
   ].join('\n');
 
-  // Write README.md synchronously
   fs.writeFileSync(README_PATH, readme);
   console.log(`README.md written to ${README_PATH}`);
 }
 
-// ============================================================
-// RUN ALL THE THINGS
-// ============================================================
 async function main() {
   try {
-    // Load config and data
     const loadResult = await loadData();
     const { USERNAME, SHORT_NAME, ROLE, LOCATION, ABOUT, STACK, PROJECTS, LINKS, VERIFIED, hasVerifiedData, hasApiData, apiFailureReason, safe } = loadResult;
 
@@ -988,6 +1026,7 @@ async function main() {
     await renderLanguagesCard(COL, VERIFIED);
     await renderStreakCard(COL, VERIFIED, safe);
     await renderProjectsCard(COL, VERIFIED, safe);
+    await renderTimelineCard(COL, ABOUT);
     await renderLinksCard(COL, VERIFIED, safe, margin);
     await renderFooterCard(COL);
     generateREADME(VERIFIED, safe, USERNAME, SHORT_NAME, ROLE, LOCATION, ABOUT, STACK, PROJECTS, LINKS);
@@ -999,6 +1038,7 @@ async function main() {
   } catch (err) {
     console.error('Error rendering cards:', err.message);
     console.error(err.stack);
+    process.exit(1);
   }
 }
 
