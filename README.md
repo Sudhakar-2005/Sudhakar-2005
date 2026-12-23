@@ -1,35 +1,28 @@
 # Sudhakar
 
-**AI Engineering | Forward Deployed Engineering**
+Building practical AI systems across real projects, products, and experiments.
 
-Building practical AI-powered systems across frontend, backend, APIs, and applied machine learning.
-
-## Neural Core
+## Hero Dimension
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="./profile/cards/header.svg">
   <source media="(prefers-color-scheme: dark)" srcset="./profile/cards/header-dark.svg">
-  <img alt="Header card" src="./profile/cards/header.svg" style="width:100%;">
+  <img alt="Header card" src="./profile/cards/header.svg" style="max-width:100%;">
 </picture>
 
 ---
 
-## Input Layer
-
-- Building XYRIS-I: AI-powered fake news detection system
-- Learning advanced TypeScript patterns and GraphQL
-- Shipped TrustGuard_AI: Android AI application for fake news detection
-- Started contributing to open source in 2024
+## Identity Layer
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="./profile/cards/about.svg">
   <source media="(prefers-color-scheme: dark)" srcset="./profile/cards/about-dark.svg">
-  <img alt="About card" src="./profile/cards/about.svg" style="width:100%;">
+  <img alt="About card" src="./profile/cards/about.svg" style="max-width:100%;">
 </picture>
 
 ---
 
-## Skill Network
+## Technology Dimension
 
 - **Languages:** Python, JavaScript, TypeScript
 - **Frontend:** HTML, CSS, React, Next.js, Tailwind CSS
@@ -39,12 +32,12 @@ Building practical AI-powered systems across frontend, backend, APIs, and applie
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="./profile/cards/stack.svg">
   <source media="(prefers-color-scheme: dark)" srcset="./profile/cards/stack-dark.svg">
-  <img alt="Stack card" src="./profile/cards/stack.svg" style="width:100%;">
+  <img alt="Stack card" src="./profile/cards/stack.svg" style="max-width:100%;">
 </picture>
 
 ---
 
-## Project Network
+## Project Universe
 
 - **[XYRIS-I](https://github.com/Sudhakar-2005/XYRIS-I)**
   Multi-factor fake news detection system with source trust score
@@ -75,20 +68,22 @@ Building practical AI-powered systems across frontend, backend, APIs, and applie
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="./profile/cards/projects.svg">
   <source media="(prefers-color-scheme: dark)" srcset="./profile/cards/projects-dark.svg">
-  <img alt="Projects card" src="./profile/cards/projects.svg" style="width:100%;">
+  <img alt="Projects card" src="./profile/cards/projects.svg" style="max-width:100%;">
 </picture>
 
 ---
 
-## Experience
+## Experience Timeline
 
-- Building XYRIS-I: AI-powered fake news detection system
-- Shipped TrustGuard_AI: Android AI application for fake news detection
-- Started contributing to open source in 2024
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="./profile/cards/timeline.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="./profile/cards/timeline-dark.svg">
+  <img alt="Timeline card" src="./profile/cards/timeline.svg" style="max-width:100%;">
+</picture>
 
 ---
 
-## GitHub Activity
+## Activity Dimension
 
 Contribution statistics are fetched from the GitHub API; any metric that is unavailable is shown as "Unavailable" rather than estimated.
 
@@ -97,12 +92,12 @@ Contribution statistics are fetched from the GitHub API; any metric that is unav
 <td><picture>
   <source media="(prefers-color-scheme: light)" srcset="./profile/cards/stats.svg">
   <source media="(prefers-color-scheme: dark)" srcset="./profile/cards/stats-dark.svg">
-  <img alt="Stats card" src="./profile/cards/stats.svg" style="width:100%;">
+  <img alt="Stats card" src="./profile/cards/stats.svg" style="max-width:100%;">
 </picture></td>
 <td><picture>
   <source media="(prefers-color-scheme: light)" srcset="./profile/cards/languages.svg">
   <source media="(prefers-color-scheme: dark)" srcset="./profile/cards/languages-dark.svg">
-  <img alt="Languages card" src="./profile/cards/languages.svg" style="width:100%;">
+  <img alt="Languages card" src="./profile/cards/languages.svg" style="max-width:100%;">
 </picture></td>
 </tr>
 </table>
@@ -110,7 +105,7 @@ Contribution statistics are fetched from the GitHub API; any metric that is unav
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="./profile/cards/streak.svg">
   <source media="(prefers-color-scheme: dark)" srcset="./profile/cards/streak-dark.svg">
-  <img alt="Streak card" src="./profile/cards/streak.svg" style="width:100%;">
+  <img alt="Streak card" src="./profile/cards/streak.svg" style="max-width:100%;">
 </picture>
 
 ---
@@ -124,7 +119,7 @@ Contribution statistics are fetched from the GitHub API; any metric that is unav
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="./profile/cards/links.svg">
   <source media="(prefers-color-scheme: dark)" srcset="./profile/cards/links-dark.svg">
-  <img alt="Links card" src="./profile/cards/links.svg" style="width:100%;">
+  <img alt="Links card" src="./profile/cards/links.svg" style="max-width:100%;">
 </picture>
 
 ---
@@ -132,5 +127,5 @@ Contribution statistics are fetched from the GitHub API; any metric that is unav
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="./profile/cards/footer.svg">
   <source media="(prefers-color-scheme: dark)" srcset="./profile/cards/footer-dark.svg">
-  <img alt="Footer card" src="./profile/cards/footer.svg" style="width:100%;">
+  <img alt="Footer card" src="./profile/cards/footer.svg" style="max-width:100%;">
 </picture>

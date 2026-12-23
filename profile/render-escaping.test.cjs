@@ -100,12 +100,12 @@ try {
   fs.writeFileSync(DATA_PATH, apiFile({}), 'utf8'); // no startDate, no headDate
   runRenderer();
 
-  // Header: text + attribute escaping
+  // Header: text + attribute escaping (role is no longer rendered in hero by design)
   const header = readCard('header-dark.svg');
-  check(header.includes('Lead &lt;Dev&gt; "Q" \'x\' &amp; Co'), 'role text escaped (& < >)');
   check(header.includes('City &lt;One&gt; &amp; "Two"'), 'location text escaped');
   check(header.includes('aria-label="Header card for A&amp;B"'), 'shortName attribute escaped (&)');
-  check(!header.includes('<Dev>'), 'no raw <Dev> tag from role');
+  check(!header.includes('<Dev>'), 'no raw <Dev> tag injected into header');
+  check(!header.includes('Lead &lt;Dev&gt;'), 'role label not rendered in hero (identity rule)');
 
   // About: API commit hash/message escaped, missing headDate -> Unavailable (not today)
   const about = readCard('about-dark.svg');
